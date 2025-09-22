@@ -7,6 +7,10 @@ import { ManagedIdentityCredential } from '@azure/identity';
 import * as fs from 'fs';
 import * as path from 'path';
 import config from "../config";
+import { PollingService } from "../services/PollingService";
+import { ConversationTracker } from "../services/ConversationTracker";
+import { MessageBroadcaster } from "../services/MessageBroadcaster";
+import { HealthCheckService } from "../services/HealthCheckService";
 
 // Create storage for conversation history
 const storage = new LocalStorage();
@@ -48,8 +52,85 @@ const app = new App({
   storage
 });
 
+// Initialize polling services
+const conversationTracker = new ConversationTracker();
+const messageBroadcaster = new MessageBroadcaster(app, conversationTracker);
+const pollingService = new PollingService(config.polling.apiUrl, config.polling.intervalMs);
+const healthCheckService = new HealthCheckService(pollingService, conversationTracker);
+
+// Set up polling event handlers
+pollingService.on('data', (pollingResponse) => {
+  console.log('Received polling data:', JSON.stringify(pollingResponse));
+  messageBroadcaster.broadcastPollingUpdate(pollingResponse);
+});
+
+pollingService.on('dataChanged', (pollingResponse) => {
+  console.log('Data changed detected:', JSON.stringify(pollingResponse));
+  // Additional handling for data changes if needed
+});
+
+pollingService.on('error', (pollingResponse) => {
+  console.error('Polling error:', pollingResponse.error);
+  messageBroadcaster.broadcastError(pollingResponse);
+});
+
+// Start polling service if enabled
+if (config.polling.enabled) {
+  console.log('Starting polling service...');
+  pollingService.start();
+} else {
+  console.log('Polling service is disabled');
+}
+
 // Handle incoming messages
 app.on('message', async ({ send, stream, activity }) => {
+  // Track conversation for polling updates
+  conversationTracker.addConversation(activity.conversation.id, activity.from.id);
+
+  const text = activity.text?.toLowerCase();
+
+  // Check for special polling commands first
+  if (text === '/health' || text === '/status') {
+    const health = healthCheckService.getHealthStatus();
+    const message = `**System Health Status: ${health.status.toUpperCase()}**
+
+**Polling Service:**
+- Running: ${health.services.polling.isRunning ? '✅' : '❌'}
+- Retry Count: ${health.services.polling.retryCount}
+- Last Response: ${health.services.polling.lastResponse ? '✅' : '❌'}
+
+**Conversations:**
+- Total: ${health.services.conversations.total}
+- Active: ${health.services.conversations.active}
+- Inactive: ${health.services.conversations.inactive}
+
+**System:**
+- Uptime: ${Math.floor(health.uptime)} seconds
+- Timestamp: ${health.timestamp}`;
+
+    await send(message);
+    return;
+  }
+
+  if (text === '/polling start') {
+    pollingService.start();
+    await send('✅ Polling service started');
+    return;
+  }
+
+  if (text === '/polling stop') {
+    pollingService.stop();
+    await send('🛑 Polling service stopped');
+    return;
+  }
+
+  if (text === '/polling test') {
+    await messageBroadcaster.sendTestMessage();
+    await send('🧪 Test message sent to all active conversations');
+    return;
+  }
+
+  // Regular message handling
   //Get conversation history
   const conversationKey = `${activity.conversation.id}/${activity.from.id}`;
   const messages = storage.get(conversationKey) || [];
@@ -92,4 +173,21 @@ app.on('message.submit.feedback', async ({ activity }) => {
   console.log("Your feedback is " + JSON.stringify(activity.value));
 })
 
+// Graceful shutdown handling
+process.on('SIGINT', async () => {
+  console.log('Received SIGINT, shutting down gracefully...');
+  await pollingService.shutdown();
+  conversationTracker.clear();
+  process.exit(0);
+});
+
+process.on('SIGTERM', async () => {
+  console.log('Received SIGTERM, shutting down gracefully...');
+  await pollingService.shutdown();
+  conversationTracker.clear();
+  process.exit(0);
+});
+
+// Export services for external access
+export { pollingService, conversationTracker, messageBroadcaster, healthCheckService };
 export default app;

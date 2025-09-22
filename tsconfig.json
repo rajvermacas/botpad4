@@ -5,10 +5,19 @@
     "target": "ESNext",
     "moduleResolution": "NodeNext",
     "outDir": "./lib",
-    "rootDir": "./",
+    "rootDir": "./src",
     "sourceMap": true,
     "incremental": true,
     "tsBuildInfoFile": "./lib/.tsbuildinfo",
     "esModuleInterop": true
-  }
+  },
+  "include": [
+    "src/**/*"
+  ],
+  "exclude": [
+    "tests/**/*",
+    "scripts/**/*",
+    "test_data/**/*",
+    "node_modules"
+  ]
 }

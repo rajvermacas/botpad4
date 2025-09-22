@@ -22,3 +22,14 @@ lib/
 
 # Dev tool directories
 /devTools/
+
+# Test and logging files
+/test_results/
+/logs/
+/coverage/
+*.log
+/resources/reports/
+
+# Polling service temporary files
+/polling-data/
+.polling-cache

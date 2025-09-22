@@ -1,0 +1,38 @@
+{
+  "successResponse": {
+    "userId": 1,
+    "id": 1,
+    "title": "delectus aut autem",
+    "completed": false
+  },
+  "successResponseUpdated": {
+    "userId": 1,
+    "id": 1,
+    "title": "delectus aut autem - updated",
+    "completed": true
+  },
+  "errorResponse": {
+    "error": "Network timeout",
+    "status": 500
+  },
+  "multipleResponses": [
+    {
+      "userId": 1,
+      "id": 1,
+      "title": "First todo",
+      "completed": false
+    },
+    {
+      "userId": 2,
+      "id": 2,
+      "title": "Second todo",
+      "completed": true
+    },
+    {
+      "userId": 3,
+      "id": 3,
+      "title": "Third todo",
+      "completed": false
+    }
+  ]
+}

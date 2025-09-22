@@ -4,7 +4,13 @@ const config = {
   MicrosoftAppTenantId: process.env.TENANT_ID,
   MicrosoftAppPassword: process.env.CLIENT_SECRET,
   openAIKey: process.env.OPENAI_API_KEY,
-  openAIModelName: "gpt-3.5-turbo",
+  openAIModelName: "gpt-4.1",
+  // Polling configuration
+  polling: {
+    apiUrl: process.env.POLLING_API_URL || 'https://jsonplaceholder.typicode.com/todos/1',
+    intervalMs: parseInt(process.env.POLLING_INTERVAL_MS || '3000'),
+    enabled: process.env.POLLING_ENABLED !== 'false'
+  }
 };
 
 export default config;
