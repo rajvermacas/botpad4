@@ -87,11 +87,18 @@ app.on('message', async ({ send, stream, activity }) => {
   // Track conversation for polling updates
   conversationTracker.addConversation(activity.conversation.id, activity.from.id);
 
+  // Register the send function for broadcasting (wrapped to match the expected signature)
+  const wrappedSend = async (message: string | MessageActivity): Promise<void> => {
+    await send(message);
+  };
+  messageBroadcaster.registerConversationSender(activity.conversation.id, activity.from.id, wrappedSend);
+
   const text = activity.text?.toLowerCase();
 
   // Check for special polling commands first
   if (text === '/health' || text === '/status') {
     const health = healthCheckService.getHealthStatus();
+    const senderStats = messageBroadcaster.getSenderStats();
     const message = `**System Health Status: ${health.status.toUpperCase()}**
 
 **Polling Service:**
@@ -103,6 +110,10 @@ app.on('message', async ({ send, stream, activity }) => {
 - Total: ${health.services.conversations.total}
 - Active: ${health.services.conversations.active}
 - Inactive: ${health.services.conversations.inactive}
+
+**Message Broadcasting:**
+- Registered Senders: ${senderStats.totalSenders}
+- Active Senders: ${senderStats.activeSenders}
 
 **System:**
 - Uptime: ${Math.floor(health.uptime)} seconds

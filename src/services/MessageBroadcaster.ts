@@ -4,11 +4,22 @@ import { ConversationTracker } from './ConversationTracker';
 import { PollingResponse } from '../types/api';
 
 /**
+ * Interface for send function stored per conversation
+ */
+interface ConversationSender {
+  conversationId: string;
+  userId: string;
+  send: (message: string | MessageActivity) => Promise<void>;
+  lastUsed: Date;
+}
+
+/**
  * MessageBroadcaster - Handles broadcasting messages to active conversations
  */
 export class MessageBroadcaster {
   private app: App;
   private conversationTracker: ConversationTracker;
+  private conversationSenders: Map<string, ConversationSender> = new Map();
 
   constructor(app: App, conversationTracker: ConversationTracker) {
     this.app = app;
@@ -17,23 +28,43 @@ export class MessageBroadcaster {
   }
 
   /**
+   * Register a send function for a conversation
+   */
+  public registerConversationSender(
+    conversationId: string,
+    userId: string,
+    send: (message: string | MessageActivity) => Promise<void>
+  ): void {
+    const key = `${conversationId}/${userId}`;
+    const sender: ConversationSender = {
+      conversationId,
+      userId,
+      send,
+      lastUsed: new Date()
+    };
+
+    this.conversationSenders.set(key, sender);
+    console.log(`MessageBroadcaster: Registered sender for ${key}`);
+  }
+
+  /**
    * Broadcast polling response to all active conversations
    */
   public async broadcastPollingUpdate(pollingResponse: PollingResponse): Promise<void> {
-    const activeConversations = this.conversationTracker.getActiveConversations();
+    const activeSenders = Array.from(this.conversationSenders.values());
 
-    if (activeConversations.length === 0) {
-      console.log('MessageBroadcaster: No active conversations to broadcast to');
+    if (activeSenders.length === 0) {
+      console.log('MessageBroadcaster: No active conversation senders to broadcast to');
       return;
     }
 
-    console.log(`MessageBroadcaster: Broadcasting to ${activeConversations.length} active conversations`);
+    console.log(`MessageBroadcaster: Broadcasting to ${activeSenders.length} active conversation senders`);
 
     const message = this.formatPollingMessage(pollingResponse);
     const broadcastPromises: Promise<void>[] = [];
 
-    for (const conversation of activeConversations) {
-      const promise = this.sendMessageToConversation(conversation.conversationId, message);
+    for (const sender of activeSenders) {
+      const promise = this.sendMessageToSender(sender, message);
       broadcastPromises.push(promise);
     }
 
@@ -49,20 +80,20 @@ export class MessageBroadcaster {
    * Broadcast error message to all active conversations
    */
   public async broadcastError(pollingResponse: PollingResponse): Promise<void> {
-    const activeConversations = this.conversationTracker.getActiveConversations();
+    const activeSenders = Array.from(this.conversationSenders.values());
 
-    if (activeConversations.length === 0) {
-      console.log('MessageBroadcaster: No active conversations to send error to');
+    if (activeSenders.length === 0) {
+      console.log('MessageBroadcaster: No active conversation senders to send error to');
       return;
     }
 
-    console.log(`MessageBroadcaster: Broadcasting error to ${activeConversations.length} active conversations`);
+    console.log(`MessageBroadcaster: Broadcasting error to ${activeSenders.length} active conversation senders`);
 
     const message = this.formatErrorMessage(pollingResponse);
     const broadcastPromises: Promise<void>[] = [];
 
-    for (const conversation of activeConversations) {
-      const promise = this.sendMessageToConversation(conversation.conversationId, message);
+    for (const sender of activeSenders) {
+      const promise = this.sendMessageToSender(sender, message);
       broadcastPromises.push(promise);
     }
 
@@ -75,27 +106,24 @@ export class MessageBroadcaster {
   }
 
   /**
-   * Send message to a specific conversation
+   * Send message to a specific sender
    */
-  private async sendMessageToConversation(conversationId: string, message: string): Promise<void> {
+  private async sendMessageToSender(sender: ConversationSender, message: string): Promise<void> {
     try {
-      // Create a message activity with AI generated indicator
-      const messageActivity = new MessageActivity(message).addAiGenerated();
+      // Update last used timestamp
+      sender.lastUsed = new Date();
 
-      // For now, we'll log the broadcast message instead of actually sending
-      // This will require integration with the Teams adapter in a more complex way
-      console.log(`MessageBroadcaster: Would send to conversation ${conversationId}: ${message.substring(0, 100)}...`);
+      // Send the message using the registered send function
+      await sender.send(message);
 
-      // TODO: Implement actual message sending through proper Teams channel
-      // This requires proper conversation reference and context handling
-
-      console.log(`MessageBroadcaster: Message logged for conversation ${conversationId}`);
+      console.log(`MessageBroadcaster: Message sent to ${sender.conversationId}/${sender.userId}`);
     } catch (error) {
-      console.error(`MessageBroadcaster: Failed to send message to conversation ${conversationId}:`, error);
+      console.error(`MessageBroadcaster: Failed to send message to ${sender.conversationId}/${sender.userId}:`, error);
 
-      // Mark conversation as inactive if sending fails
-      // Note: We need to extract userId from somewhere or handle differently
-      // For now, we'll just log the error
+      // Remove failed sender from the map
+      const key = `${sender.conversationId}/${sender.userId}`;
+      this.conversationSenders.delete(key);
+      console.log(`MessageBroadcaster: Removed failed sender ${key}`);
     }
   }
 
@@ -151,5 +179,19 @@ _Will retry on next interval_`;
     };
 
     await this.broadcastPollingUpdate(testResponse);
+  }
+
+  /**
+   * Get statistics about registered senders
+   */
+  public getSenderStats(): { totalSenders: number; activeSenders: number } {
+    const total = this.conversationSenders.size;
+    const now = new Date();
+    const fiveMinutesAgo = new Date(now.getTime() - 5 * 60 * 1000);
+
+    const active = Array.from(this.conversationSenders.values())
+      .filter(sender => sender.lastUsed > fiveMinutesAgo).length;
+
+    return { totalSenders: total, activeSenders: active };
   }
 }
