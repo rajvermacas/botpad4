@@ -1,0 +1,40 @@
+I want to add a polling mechanism at the beginning of the application which should call a REST API (a fake one for now). If the server responded correctly, then it should show it to the user automatically by the bot sending a message to the user. A minimal code without any extra overengineering, keep the architecture minimal, lean, and concise. 
+
+Keep the frequence of poll to 10 seconds. 
+Polling should run indefinitely and continuously while app is active. 
+No exponential backpacks on failures. It fails, just stop. It's fine.
+
+I need to test this application on m65 agent toolkit playground. Whatever the chat is open, just push the message there. 
+
+Yes, maintain a simple memory set of notification IDs. Just to avoid duplicates. But if the response from the server changes, then you should be showing it to the user again. 
+
+this is the curl command of rest api to be called: curl -X GET "https://fakerestapi.azurewebsites.net/api/v1/Activities" -H  "accept: application/json; v=1.0"
+
+NO backoff strategy required. Fail fast for the user to know something has failed. No workarounds or fallbacks.
+
+No circuit breaker. keep the architecture lean, minimal and concise. no polling health metrics required just do the minimal and get the work done. 
+
+Deduplication strategy should be straight forward. No 2 identical messages should be sent to the user that's it.
+
+No target channel required. do not take anything from env. Just hardcode in a constants file.
+
+this is a poc. No overengineering. minimal changes.
+
+Just create the bare bones for now. Flesh will be created later. 
+
+This is a typescript project, so based on that, suggest me tech stack.
+
+
+If poll fails do not stop, again try after the interval seconds.
+
+Show below fields from activity response:
+{
+    "id": 4,
+    "title": "Activity 4",
+    "dueDate": "2025-09-23T02:16:06.4689469+00:00",
+    "completed": true
+  },
+
+and show it to in a tabular format
+
+If multiple users are talking to the chat, every user should get this message. 
