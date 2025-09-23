@@ -144,8 +144,10 @@ describe('PollingService', () => {
       });
 
       let dataChangedCount = 0;
-      pollingService.on('dataChanged', () => {
+      pollingService.on('dataChanged', (_response, confirmDelivery) => {
         dataChangedCount++;
+        confirmDelivery?.(true);
+
         if (dataChangedCount === 2) {
           // Both first data and changed data should trigger dataChanged
           pollingService.stop();

@@ -57,9 +57,16 @@ pollingService.on('data', (pollingResponse) => {
   console.log('Received polling data:', JSON.stringify(pollingResponse));
 });
 
-pollingService.on('dataChanged', (pollingResponse) => {
+pollingService.on('dataChanged', async (pollingResponse, confirmDelivery?: (wasDelivered?: boolean) => void) => {
   console.log('Data change detected:', JSON.stringify(pollingResponse));
-  messageBroadcaster.broadcastPollingUpdate(pollingResponse);
+
+  try {
+    const delivered = await messageBroadcaster.broadcastPollingUpdate(pollingResponse);
+    confirmDelivery?.(delivered);
+  } catch (error) {
+    console.error('Polling data broadcast failed:', error);
+    confirmDelivery?.(false);
+  }
 });
 
 pollingService.on('error', (pollingResponse) => {

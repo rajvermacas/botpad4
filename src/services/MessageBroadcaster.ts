@@ -53,24 +53,26 @@ export class MessageBroadcaster {
   /**
    * Broadcast polling response to all active conversations
    */
-  public async broadcastPollingUpdate(pollingResponse: PollingResponse): Promise<void> {
+  public async broadcastPollingUpdate(pollingResponse: PollingResponse): Promise<boolean> {
     const activeSenders = Array.from(this.conversationSenders.values());
 
     if (activeSenders.length === 0) {
       console.log('MessageBroadcaster: No active conversation senders to broadcast to');
-      return;
+      return false;
     }
 
     console.log(`MessageBroadcaster: Broadcasting to ${activeSenders.length} active conversation senders`);
 
     const message = this.formatPollingMessage(pollingResponse);
-    const broadcastPromises: Promise<void>[] = [];
+    const broadcastPromises: Promise<boolean>[] = [];
+    let hadDuplicateDeliveries = false;
 
     const responseIds = this.extractIds(pollingResponse.data);
 
     for (const sender of activeSenders) {
       if (this.haveSameIds(sender.lastIds, responseIds)) {
         console.log(`MessageBroadcaster: Skipping duplicate IDs for ${sender.conversationId}/${sender.userId}`);
+        hadDuplicateDeliveries = true;
         continue;
       }
       const promise = this.sendMessageToSender(sender, message, responseIds);
@@ -78,15 +80,29 @@ export class MessageBroadcaster {
     }
 
     if (broadcastPromises.length === 0) {
+      if (hadDuplicateDeliveries) {
+        console.log('MessageBroadcaster: All conversations already have the latest updates');
+        return true;
+      }
+
       console.log('MessageBroadcaster: No new updates to broadcast');
-      return;
+      return false;
     }
 
     try {
-      await Promise.allSettled(broadcastPromises);
-      console.log('MessageBroadcaster: Broadcast completed');
+      const results = await Promise.allSettled(broadcastPromises);
+      const delivered = results.some(result => result.status === 'fulfilled' && result.value === true);
+
+      if (delivered) {
+        console.log('MessageBroadcaster: Broadcast completed');
+      } else {
+        console.warn('MessageBroadcaster: Broadcast attempted but no messages were delivered successfully');
+      }
+
+      return delivered;
     } catch (error) {
       console.error('MessageBroadcaster: Error during broadcast:', error);
+      return false;
     }
   }
 
@@ -104,7 +120,7 @@ export class MessageBroadcaster {
     console.log(`MessageBroadcaster: Broadcasting error to ${activeSenders.length} active conversation senders`);
 
     const message = this.formatErrorMessage(pollingResponse);
-    const broadcastPromises: Promise<void>[] = [];
+    const broadcastPromises: Promise<boolean>[] = [];
 
     for (const sender of activeSenders) {
       const promise = this.sendMessageToSender(sender, message);
@@ -126,7 +142,7 @@ export class MessageBroadcaster {
     sender: ConversationSender,
     message: string | any,
     responseIds?: number[]
-  ): Promise<void> {
+  ): Promise<boolean> {
     try {
       // Update last used timestamp
       sender.lastUsed = new Date();
@@ -139,6 +155,8 @@ export class MessageBroadcaster {
       if (responseIds) {
         sender.lastIds = new Set(responseIds);
       }
+
+      return true;
     } catch (error) {
       console.error(`MessageBroadcaster: Failed to send message to ${sender.conversationId}/${sender.userId}:`, error);
 
@@ -146,6 +164,8 @@ export class MessageBroadcaster {
       const key = `${sender.conversationId}/${sender.userId}`;
       this.conversationSenders.delete(key);
       console.log(`MessageBroadcaster: Removed failed sender ${key}`);
+
+      return false;
     }
   }
 
@@ -230,7 +250,10 @@ _Will retry on next interval_`;
       success: true
     };
 
-    await this.broadcastPollingUpdate(testResponse);
+    const delivered = await this.broadcastPollingUpdate(testResponse);
+    if (!delivered) {
+      console.warn('MessageBroadcaster: Test message not delivered to any active conversations');
+    }
   }
 
   /**

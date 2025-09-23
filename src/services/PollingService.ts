@@ -118,11 +118,8 @@ export class PollingService extends EventEmitter {
       // Reset retry count on successful poll
       this.retryCount = 0;
 
-      // Check if data has changed
+      // Check if data has changed compared to the last delivered payload
       const hasChanged = this.hasDataChanged(validatedData);
-
-      // Update last response
-      this.lastResponse = validatedData;
 
       // Create polling response object
       const pollingResponse: PollingResponse = {
@@ -135,8 +132,30 @@ export class PollingService extends EventEmitter {
       this.emit('data', pollingResponse);
 
       if (hasChanged) {
-        console.log('PollingService: Data has changed, emitting update event');
-        this.emit('dataChanged', pollingResponse);
+        console.log('PollingService: Data has changed, emitting update event and waiting for delivery confirmation');
+
+        let deliveryMarked = false;
+        const markAsDelivered = (wasDelivered: boolean = true) => {
+          if (deliveryMarked) {
+            return;
+          }
+
+          if (wasDelivered) {
+            this.lastResponse = validatedData;
+            deliveryMarked = true;
+            console.log('PollingService: Delivery confirmed, activities marked as processed');
+          } else {
+            console.warn('PollingService: Delivery not confirmed, keeping activities pending');
+          }
+        };
+
+        const hadListeners = this.emit('dataChanged', pollingResponse, markAsDelivered);
+
+        if (!hadListeners) {
+          console.warn('PollingService: No listeners for dataChanged event, activities remain pending');
+        }
+      } else {
+        this.lastResponse = validatedData;
       }
 
     } catch (error) {
@@ -164,23 +183,42 @@ export class PollingService extends EventEmitter {
    * Normalize different API response shapes into Activity[]
    */
   private normalizeResponse(data: unknown): Activity[] {
+    if (data === null || data === undefined) {
+      console.warn('PollingService: Received empty polling payload');
+      return [];
+    }
+
     const asArray = Array.isArray(data) ? data : [data];
 
-    const activities = asArray.map(item => {
+    if (asArray.length === 0) {
+      console.log('PollingService: Received empty activity list from API');
+      return [];
+    }
+
+    const activities: Activity[] = [];
+
+    for (const item of asArray) {
       const activity = this.transformToActivity(item);
       if (!activity) {
-        throw new Error('API returned data with missing required fields');
+        console.warn('PollingService: Skipping item with missing required fields');
+        continue;
       }
-      return activity;
-    });
+      activities.push(activity);
+    }
 
     if (activities.length === 0) {
-      throw new Error('API returned data that could not be converted to activities');
+      console.log('PollingService: No valid activities found in API response');
+      return [];
     }
 
     // Filter only pending activities (completed === false)
     const pendingActivities = activities.filter(activity => !activity.completed);
     console.log(`PollingService: Filtered ${pendingActivities.length} pending activities from ${activities.length} total`);
+
+    if (pendingActivities.length === 0) {
+      console.log('PollingService: No pending activities to process');
+      return [];
+    }
 
     // Filter out already processed activities
     const unprocessedActivities = this.actionHandler.filterActivities(pendingActivities);
