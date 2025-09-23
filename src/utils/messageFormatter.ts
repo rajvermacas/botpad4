@@ -20,7 +20,7 @@ function createBulkActionButton(action: 'bulk_approve' | 'bulk_reject', activity
     title,
     style: action === 'bulk_approve' ? 'positive' : 'destructive',
     data: {
-      action,
+      verb: action,
       activityIds
     }
   };
@@ -77,7 +77,7 @@ function createTableSection(activities: Activity[], tableType: 'below' | 'above'
                 title: '✓ Approve',
                 style: 'positive',
                 data: {
-                  action: 'approve',
+                  verb: 'approve',
                   activityId: activity.id
                 }
               },
@@ -86,7 +86,7 @@ function createTableSection(activities: Activity[], tableType: 'below' | 'above'
                 title: '✗ Reject',
                 style: 'destructive',
                 data: {
-                  action: 'reject',
+                  verb: 'reject',
                   activityId: activity.id
                 }
               }

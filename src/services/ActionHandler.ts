@@ -54,36 +54,42 @@ export class ActionHandler extends EventEmitter {
   /**
    * Process an action (approve/reject) for an activity
    */
-  public async processAction(action: string, activityId: number): Promise<void> {
-    console.log(`ActionHandler: Processing ${action} for activity ID ${activityId}`);
+  public async processAction(action: string, activityId: number | string): Promise<void> {
+    const normalizedId = this.normalizeActivityId(activityId);
+    if (!Number.isFinite(normalizedId)) {
+      console.warn(`ActionHandler: Skipping ${action} - invalid activity ID '${activityId}'`);
+      return;
+    }
+
+    console.log(`ActionHandler: Processing ${action} for activity ID ${normalizedId}`);
 
     // Check if already processed
-    if (this.processedActivities.has(activityId)) {
-      console.log(`ActionHandler: Activity ${activityId} already processed`);
+    if (this.processedActivities.has(normalizedId)) {
+      console.log(`ActionHandler: Activity ${normalizedId} already processed`);
       return;
     }
 
     try {
       // First, update the activity on the server
-      await this.updateActivityOnServer(activityId, action);
+      await this.updateActivityOnServer(normalizedId, action);
 
       // Mark as processed locally only after successful server update
-      this.processedActivities.add(activityId);
+      this.processedActivities.add(normalizedId);
 
       // Log the action
-      const logEntry = { activityId, action, timestamp: new Date() };
+      const logEntry = { activityId: normalizedId, action, timestamp: new Date() };
       this.actionLog.push(logEntry);
 
-      console.log(`ActionHandler: ${action === 'approve' ? 'Approved' : 'Rejected'} activity ${activityId}`);
+      console.log(`ActionHandler: ${action === 'approve' ? 'Approved' : 'Rejected'} activity ${normalizedId}`);
 
       // Emit event for listeners
       this.emit('activityProcessed', {
-        activityId,
+        activityId: normalizedId,
         action,
         timestamp: new Date()
       });
     } catch (error) {
-      console.error(`ActionHandler: Failed to process ${action} for activity ${activityId}:`, error);
+      console.error(`ActionHandler: Failed to process ${action} for activity ${normalizedId}:`, error);
       throw error; // Re-throw to let the caller handle the error
     }
   }
@@ -91,8 +97,12 @@ export class ActionHandler extends EventEmitter {
   /**
    * Process bulk actions (bulk_approve/bulk_reject) for multiple activities
    */
-  public async processBulkAction(action: string, activityIds: number[]): Promise<void> {
-    console.log(`ActionHandler: Processing bulk ${action} for ${activityIds.length} activities: [${activityIds.join(', ')}]`);
+  public async processBulkAction(action: string, activityIds: Array<number | string>): Promise<void> {
+    const normalizedIds = activityIds
+      .map(id => this.normalizeActivityId(id))
+      .filter((id): id is number => Number.isFinite(id));
+
+    console.log(`ActionHandler: Processing bulk ${action} for ${normalizedIds.length} activities: [${normalizedIds.join(', ')}]`);
 
     // Extract the base action (remove 'bulk_' prefix)
     const baseAction = action.replace('bulk_', '');
@@ -100,7 +110,7 @@ export class ActionHandler extends EventEmitter {
     let skippedCount = 0;
     let failedCount = 0;
 
-    for (const activityId of activityIds) {
+    for (const activityId of normalizedIds) {
       // Check if already processed
       if (this.processedActivities.has(activityId)) {
         console.log(`ActionHandler: Activity ${activityId} already processed (skipping)`);
@@ -177,5 +187,23 @@ export class ActionHandler extends EventEmitter {
    */
   public getProcessedIds(): number[] {
     return Array.from(this.processedActivities);
+  }
+
+  /**
+   * Normalize activity identifiers received from adaptive card payloads
+   */
+  private normalizeActivityId(activityId: number | string): number {
+    if (typeof activityId === 'number') {
+      return activityId;
+    }
+
+    const parsed = Number(activityId);
+
+    if (!Number.isFinite(parsed)) {
+      console.warn(`ActionHandler: Unable to normalize activity id '${activityId}', skipping`);
+      return NaN;
+    }
+
+    return parsed;
   }
 }
