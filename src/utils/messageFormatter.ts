@@ -121,10 +121,10 @@ function createTableSection(activities: Activity[], tableType: 'below' | 'above'
     {
       type: 'Table',
       columns: [
-        { width: 1 },  // ID
-        { width: 3 },  // Title
-        { width: 2 },  // Due Date
-        { width: 2 }   // Actions
+        { width: "auto" },    // ID - sizes to content
+        { width: "stretch" }, // Title - takes remaining space
+        { width: "auto" },    // Due Date - sizes to content
+        { width: "auto" }     // Actions - sizes to buttons
       ],
       rows: tableRows
     }
@@ -153,10 +153,10 @@ function createTableSection(activities: Activity[], tableType: 'below' | 'above'
         {
           type: 'Table',
           columns: [
-            { width: 1 },
-            { width: 3 },
-            { width: 2 },
-            { width: 2 }
+            { width: "auto" },    // ID - sizes to content
+            { width: "stretch" }, // Title - takes remaining space
+            { width: "auto" },    // Due Date - sizes to content
+            { width: "auto" }     // Actions - sizes to buttons
           ],
           rows: [headerRow, ...remainingActivities.map(buildActivityRow)]
         }
