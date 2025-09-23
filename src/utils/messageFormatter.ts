@@ -20,7 +20,7 @@ export function formatActivitiesAsTable(activities: Activity[]): MessageActivity
       { type: 'TableCell', items: [{ type: 'TextBlock', text: '**ID**', weight: 'Bolder' }] },
       { type: 'TableCell', items: [{ type: 'TextBlock', text: '**Title**', weight: 'Bolder' }] },
       { type: 'TableCell', items: [{ type: 'TextBlock', text: '**Due Date**', weight: 'Bolder' }] },
-      { type: 'TableCell', items: [{ type: 'TextBlock', text: '**Status**', weight: 'Bolder' }] }
+      { type: 'TableCell', items: [{ type: 'TextBlock', text: '**Actions**', weight: 'Bolder' }] }
     ]
   };
 
@@ -41,7 +41,31 @@ export function formatActivitiesAsTable(activities: Activity[]): MessageActivity
       },
       {
         type: 'TableCell',
-        items: [{ type: 'TextBlock', text: activity.completed ? '✅ Complete' : '⏳ Pending', wrap: true }]
+        items: [
+          {
+            type: 'ActionSet',
+            actions: [
+              {
+                type: 'Action.Submit',
+                title: '✓ Approve',
+                style: 'positive',
+                data: {
+                  action: 'approve',
+                  activityId: activity.id
+                }
+              },
+              {
+                type: 'Action.Submit',
+                title: '✗ Reject',
+                style: 'destructive',
+                data: {
+                  action: 'reject',
+                  activityId: activity.id
+                }
+              }
+            ]
+          }
+        ]
       }
     ]
   });
@@ -71,7 +95,7 @@ export function formatActivitiesAsTable(activities: Activity[]): MessageActivity
           { width: 1 },  // ID
           { width: 3 },  // Title
           { width: 2 },  // Due Date
-          { width: 2 }   // Status
+          { width: 2 }   // Actions
         ],
         rows: tableRows
       }

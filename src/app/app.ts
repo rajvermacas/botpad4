@@ -83,6 +83,28 @@ if (config.polling.enabled) {
 
 // Handle incoming messages
 app.on('message', async ({ send, stream, activity }) => {
+  // Check if this is an adaptive card action
+  if (activity.value) {
+    console.log('Activity with value received:', JSON.stringify(activity.value));
+    const data: any = activity.value;
+
+    // Check if this is an approve/reject action
+    if (data.action && data.activityId) {
+      console.log(`Processing ${data.action} action for activity ${data.activityId}`);
+
+      // Process the action through the ActionHandler
+      await pollingService.actionHandler.processAction(data.action, data.activityId);
+
+      // Send confirmation message
+      const actionVerb = data.action === 'approve' ? 'approved' : 'rejected';
+      const emoji = data.action === 'approve' ? '✅' : '❌';
+      await send(`${emoji} Activity #${data.activityId} has been ${actionVerb}`);
+
+      console.log(`Action processed: Activity ${data.activityId} was ${actionVerb}`);
+      return;
+    }
+  }
+
   // Track conversation for polling updates
   conversationTracker.addConversation(activity.conversation.id, activity.from.id);
 
@@ -181,6 +203,33 @@ app.on('message', async ({ send, stream, activity }) => {
 app.on('message.submit.feedback', async ({ activity }) => {
   //add custom feedback process logic here
   console.log("Your feedback is " + JSON.stringify(activity.value));
+})
+
+// Handle action submit events (approve/reject buttons)
+app.on('message.submit', async ({ activity, send }) => {
+  console.log('Message submit received:', JSON.stringify(activity.value));
+  const data: any = activity.value;
+
+  // Check if this is an approve/reject action
+  if (data && data.action && data.activityId) {
+    console.log(`Processing ${data.action} action for activity ${data.activityId}`);
+
+    // Process the action through the ActionHandler
+    await pollingService.actionHandler.processAction(data.action, data.activityId);
+
+    // Send confirmation message
+    const actionVerb = data.action === 'approve' ? 'approved' : 'rejected';
+    const emoji = data.action === 'approve' ? '✅' : '❌';
+    await send(`${emoji} Activity #${data.activityId} has been ${actionVerb}`);
+
+    // Log action details
+    console.log(`Action processed: Activity ${data.activityId} was ${actionVerb}`);
+
+    // Trigger a new poll to refresh the data
+    console.log('Triggering refresh after action...');
+  } else {
+    console.log('Message submit received but not an approve/reject action:', data);
+  }
 })
 
 // Graceful shutdown handling

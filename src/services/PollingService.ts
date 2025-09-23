@@ -1,5 +1,6 @@
 import { Activity, PollingResponse } from '../types/api';
 import { EventEmitter } from 'events';
+import { ActionHandler } from './ActionHandler';
 
 /**
  * PollingService - Handles periodic API polling and data management
@@ -12,6 +13,7 @@ export class PollingService extends EventEmitter {
   private isRunning: boolean = false;
   private retryCount: number = 0;
   private readonly maxRetries: number = 3;
+  public readonly actionHandler: ActionHandler;
 
   constructor(
     apiUrl: string = 'https://fakerestapi.azurewebsites.net/api/v1/Activities',
@@ -20,6 +22,7 @@ export class PollingService extends EventEmitter {
     super();
     this.apiUrl = apiUrl;
     this.intervalMs = intervalMs;
+    this.actionHandler = new ActionHandler();
 
     console.log(`PollingService initialized with URL: ${this.apiUrl}, interval: ${this.intervalMs}ms`);
   }
@@ -163,7 +166,15 @@ export class PollingService extends EventEmitter {
       throw new Error('API returned data that could not be converted to activities');
     }
 
-    return activities;
+    // Filter only pending activities (completed === false)
+    const pendingActivities = activities.filter(activity => !activity.completed);
+    console.log(`PollingService: Filtered ${pendingActivities.length} pending activities from ${activities.length} total`);
+
+    // Filter out already processed activities
+    const unprocessedActivities = this.actionHandler.filterActivities(pendingActivities);
+    console.log(`PollingService: ${unprocessedActivities.length} activities after filtering processed ones`);
+
+    return unprocessedActivities;
   }
 
   /**
