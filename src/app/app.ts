@@ -61,12 +61,11 @@ const healthCheckService = new HealthCheckService(pollingService, conversationTr
 // Set up polling event handlers
 pollingService.on('data', (pollingResponse) => {
   console.log('Received polling data:', JSON.stringify(pollingResponse));
-  messageBroadcaster.broadcastPollingUpdate(pollingResponse);
 });
 
 pollingService.on('dataChanged', (pollingResponse) => {
-  console.log('Data changed detected:', JSON.stringify(pollingResponse));
-  // Additional handling for data changes if needed
+  console.log('Data change detected:', JSON.stringify(pollingResponse));
+  messageBroadcaster.broadcastPollingUpdate(pollingResponse);
 });
 
 pollingService.on('error', (pollingResponse) => {

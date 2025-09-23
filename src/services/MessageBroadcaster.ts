@@ -12,6 +12,7 @@ interface ConversationSender {
   userId: string;
   send: (message: string | MessageActivity) => Promise<void>;
   lastUsed: Date;
+  lastIds: Set<number>;
 }
 
 /**
@@ -41,7 +42,8 @@ export class MessageBroadcaster {
       conversationId,
       userId,
       send,
-      lastUsed: new Date()
+      lastUsed: new Date(),
+      lastIds: new Set<number>()
     };
 
     this.conversationSenders.set(key, sender);
@@ -64,9 +66,20 @@ export class MessageBroadcaster {
     const message = this.formatPollingMessage(pollingResponse);
     const broadcastPromises: Promise<void>[] = [];
 
+    const responseIds = this.extractIds(pollingResponse.data);
+
     for (const sender of activeSenders) {
-      const promise = this.sendMessageToSender(sender, message);
+      if (this.haveSameIds(sender.lastIds, responseIds)) {
+        console.log(`MessageBroadcaster: Skipping duplicate IDs for ${sender.conversationId}/${sender.userId}`);
+        continue;
+      }
+      const promise = this.sendMessageToSender(sender, message, responseIds);
       broadcastPromises.push(promise);
+    }
+
+    if (broadcastPromises.length === 0) {
+      console.log('MessageBroadcaster: No new updates to broadcast');
+      return;
     }
 
     try {
@@ -109,7 +122,11 @@ export class MessageBroadcaster {
   /**
    * Send message to a specific sender
    */
-  private async sendMessageToSender(sender: ConversationSender, message: string | MessageActivity): Promise<void> {
+  private async sendMessageToSender(
+    sender: ConversationSender,
+    message: string | MessageActivity,
+    responseIds?: number[]
+  ): Promise<void> {
     try {
       // Update last used timestamp
       sender.lastUsed = new Date();
@@ -118,6 +135,10 @@ export class MessageBroadcaster {
       await sender.send(message);
 
       console.log(`MessageBroadcaster: Message sent to ${sender.conversationId}/${sender.userId}`);
+
+      if (responseIds) {
+        sender.lastIds = new Set(responseIds);
+      }
     } catch (error) {
       console.error(`MessageBroadcaster: Failed to send message to ${sender.conversationId}/${sender.userId}:`, error);
 
@@ -126,6 +147,34 @@ export class MessageBroadcaster {
       this.conversationSenders.delete(key);
       console.log(`MessageBroadcaster: Removed failed sender ${key}`);
     }
+  }
+
+  /**
+   * Extract activity IDs from the polling data
+   */
+  private extractIds(activities: Activity[] = []): number[] {
+    return activities.map(activity => activity.id).sort((a, b) => a - b);
+  }
+
+  /**
+   * Compare stored IDs with newly fetched IDs
+   */
+  private haveSameIds(previousIds: Set<number>, currentIds: number[]): boolean {
+    if (previousIds.size === 0 && currentIds.length === 0) {
+      return true;
+    }
+
+    if (previousIds.size !== currentIds.length) {
+      return false;
+    }
+
+    for (const id of currentIds) {
+      if (!previousIds.has(id)) {
+        return false;
+      }
+    }
+
+    return true;
   }
 
   /**

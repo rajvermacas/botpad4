@@ -38,11 +38,11 @@ export function formatActivitiesAsTable(activities: Activity[]): MessageActivity
         },
         {
           type: 'TableCell',
-          items: [{ type: 'TextBlock', text: formatDueDate(activity.dueDate) }]
+          items: [{ type: 'TextBlock', text: formatDueDate(activity.dueDate), wrap: true }]
         },
         {
           type: 'TableCell',
-          items: [{ type: 'TextBlock', text: activity.completed ? '✅ Complete' : '⏳ Pending' }]
+          items: [{ type: 'TextBlock', text: activity.completed ? '✅ Complete' : '⏳ Pending', wrap: true }]
         }
       ]
     }))
@@ -71,7 +71,7 @@ export function formatActivitiesAsTable(activities: Activity[]): MessageActivity
           { width: 1 },  // ID
           { width: 3 },  // Title
           { width: 2 },  // Due Date
-          { width: 1 }   // Status
+          { width: 2 }   // Status
         ],
         rows: tableRows
       }
