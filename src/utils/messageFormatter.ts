@@ -1,5 +1,5 @@
 import { Activity } from '../types/api';
-import { MessageActivity } from '@microsoft/teams.api';
+import { CardFactory, MessageFactory } from 'botbuilder';
 
 /**
  * Helper function to split activities by ID threshold (< 10 vs >= 10)
@@ -170,7 +170,7 @@ function createTableSection(activities: Activity[], tableType: 'below' | 'above'
 /**
  * Formats activity data into Microsoft Teams Adaptive Card table format
  */
-export function formatActivitiesAsTable(activities: Activity[]): MessageActivity {
+export function formatActivitiesAsTable(activities: Activity[]): any {
   console.log(`MessageFormatter: Formatting ${activities.length} activities as table`);
 
   // Split activities by ID threshold
@@ -236,14 +236,8 @@ export function formatActivitiesAsTable(activities: Activity[]): MessageActivity
     isSubtle: true
   });
 
-  // Create a proper MessageActivity instance
-  const messageActivity = new MessageActivity();
-  messageActivity.attachments = [{
-    contentType: 'application/vnd.microsoft.card.adaptive',
-    content: card
-  }];
-
-  return messageActivity;
+  // Wrap adaptive card in a full activity to ensure proactive sends succeed
+  return MessageFactory.attachment(CardFactory.adaptiveCard(card));
 }
 
 /**
@@ -300,7 +294,7 @@ function formatDueDate(dueDate: string): string {
 /**
  * Main function to format activities with adaptive card preference
  */
-export function formatActivities(activities: Activity[], preferTable: boolean = true): string | MessageActivity {
+export function formatActivities(activities: Activity[], preferTable: boolean = true): string | any {
   if (preferTable) {
     return formatActivitiesAsTable(activities);
   } else {

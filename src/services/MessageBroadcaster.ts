@@ -1,5 +1,5 @@
-import { App } from "@microsoft/teams.apps";
-import { MessageActivity } from '@microsoft/teams.api';
+import { Application } from "@microsoft/teams-ai";
+import { CardFactory, MessageFactory, ActivityTypes } from "botbuilder";
 import { ConversationTracker } from './ConversationTracker';
 import { PollingResponse, Activity } from '../types/api';
 import { formatActivities } from '../utils/messageFormatter';
@@ -10,7 +10,7 @@ import { formatActivities } from '../utils/messageFormatter';
 interface ConversationSender {
   conversationId: string;
   userId: string;
-  send: (message: string | MessageActivity) => Promise<void>;
+  send: (message: string | any) => Promise<void>;
   lastUsed: Date;
   lastIds: Set<number>;
 }
@@ -19,11 +19,11 @@ interface ConversationSender {
  * MessageBroadcaster - Handles broadcasting messages to active conversations
  */
 export class MessageBroadcaster {
-  private app: App;
+  private app: Application;
   private conversationTracker: ConversationTracker;
   private conversationSenders: Map<string, ConversationSender> = new Map();
 
-  constructor(app: App, conversationTracker: ConversationTracker) {
+  constructor(app: Application, conversationTracker: ConversationTracker) {
     this.app = app;
     this.conversationTracker = conversationTracker;
     console.log('MessageBroadcaster: Initialized');
@@ -35,7 +35,7 @@ export class MessageBroadcaster {
   public registerConversationSender(
     conversationId: string,
     userId: string,
-    send: (message: string | MessageActivity) => Promise<void>
+    send: (message: string | any) => Promise<void>
   ): void {
     const key = `${conversationId}/${userId}`;
     const sender: ConversationSender = {
@@ -124,7 +124,7 @@ export class MessageBroadcaster {
    */
   private async sendMessageToSender(
     sender: ConversationSender,
-    message: string | MessageActivity,
+    message: string | any,
     responseIds?: number[]
   ): Promise<void> {
     try {
@@ -180,7 +180,7 @@ export class MessageBroadcaster {
   /**
    * Format polling response into a user-friendly message
    */
-  private formatPollingMessage(pollingResponse: PollingResponse): string | MessageActivity {
+  private formatPollingMessage(pollingResponse: PollingResponse): string | any {
     if (!pollingResponse.success || !pollingResponse.data) {
       return this.formatErrorMessage(pollingResponse);
     }

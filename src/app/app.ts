@@ -1,8 +1,5 @@
-import { App } from "@microsoft/teams.apps";
-import { ChatPrompt } from "@microsoft/teams.ai";
-import { LocalStorage } from "@microsoft/teams.common";
-import { OpenAIChatModel } from "@microsoft/teams.openai";
-import { MessageActivity, TokenCredentials } from '@microsoft/teams.api';
+import { Application, ActionPlanner, OpenAIModel, PromptManager } from "@microsoft/teams-ai";
+import { TurnContext, MemoryStorage, CardFactory, MessageFactory, ActivityTypes } from "botbuilder";
 import { ManagedIdentityCredential } from '@azure/identity';
 import * as fs from 'fs';
 import * as path from 'path';
@@ -13,7 +10,7 @@ import { MessageBroadcaster } from "../services/MessageBroadcaster";
 import { HealthCheckService } from "../services/HealthCheckService";
 
 // Create storage for conversation history
-const storage = new LocalStorage();
+const storage = new MemoryStorage();
 
 // Load instructions from file on initialization
 function loadInstructions(): string {
@@ -24,32 +21,29 @@ function loadInstructions(): string {
 // Load instructions once at startup
 const instructions = loadInstructions();
 
-const createTokenFactory = () => {
-  return async (scope: string | string[], tenantId?: string): Promise<string> => {
-    const managedIdentityCredential = new ManagedIdentityCredential({
-        clientId: process.env.CLIENT_ID
-      });
-    const scopes = Array.isArray(scope) ? scope : [scope];
-    const tokenResponse = await managedIdentityCredential.getToken(scopes, {
-      tenantId: tenantId
-    });
-   
-    return tokenResponse.token;
-  };
-};
+// Create OpenAI Model for v1.7.4
+const model = new OpenAIModel({
+  apiKey: config.openAIKey,
+  defaultModel: config.openAIModelName,
+  useSystemMessages: true,
+  logRequests: true
+});
 
-// Configure authentication using TokenCredentials
-const tokenCredentials: TokenCredentials = {
-  clientId: process.env.CLIENT_ID || '',
-  token: createTokenFactory()
-};
+// Create the ActionPlanner
+const planner = new ActionPlanner({
+  model,
+  prompts: new PromptManager({
+    promptsFolder: path.join(__dirname, '../prompts')
+  }),
+  defaultPrompt: 'chat'
+});
 
-const credentialOptions = config.MicrosoftAppType === "UserAssignedMsi" ? { ...tokenCredentials } : undefined;
-
-// Create the app with storage
-const app = new App({
-  ...credentialOptions,
-  storage
+// Create the application with v1.7.4 Application class
+const app = new Application({
+  storage,
+  ai: {
+    planner
+  }
 });
 
 // Initialize polling services
@@ -81,79 +75,11 @@ if (config.polling.enabled) {
   console.log('Polling service is disabled');
 }
 
-// Handle incoming messages
-app.on('message', async ({ send, stream, activity }) => {
-  // Check if this is an adaptive card action
-  if (activity.value) {
-    console.log('Activity with value received:', JSON.stringify(activity.value));
-    const data: any = activity.value;
-
-    // Check if this is a bulk approve/reject action
-    if (data.action && data.activityIds && Array.isArray(data.activityIds)) {
-      console.log(`Processing bulk ${data.action} action for ${data.activityIds.length} activities: [${data.activityIds.join(', ')}]`);
-
-      try {
-        // Process the bulk action through the ActionHandler
-        await pollingService.actionHandler.processBulkAction(data.action, data.activityIds);
-
-        // Trigger immediate poll to refresh data
-        pollingService.triggerImmediatePoll();
-
-        // Send confirmation message
-        const baseAction = data.action.replace('bulk_', '');
-        const actionVerb = baseAction === 'approve' ? 'approved' : 'rejected';
-        const emoji = baseAction === 'approve' ? '✅' : '❌';
-        await send(`${emoji} Bulk action completed: ${data.activityIds.length} activities ${actionVerb}`);
-
-        console.log(`Bulk action processed: ${data.activityIds.length} activities were ${actionVerb}`);
-      } catch (error) {
-        console.error('Bulk action failed:', error);
-        await send('❌ Bulk action failed. Please try again.');
-      }
-      return;
-    }
-
-    // Check if this is a single approve/reject action
-    if (data.action && data.activityId) {
-      console.log(`Processing ${data.action} action for activity ${data.activityId}`);
-
-      try {
-        // Process the action through the ActionHandler
-        await pollingService.actionHandler.processAction(data.action, data.activityId);
-
-        // Trigger immediate poll to refresh data
-        pollingService.triggerImmediatePoll();
-
-        // Send confirmation message
-        const actionVerb = data.action === 'approve' ? 'approved' : 'rejected';
-        const emoji = data.action === 'approve' ? '✅' : '❌';
-        await send(`${emoji} Activity #${data.activityId} has been ${actionVerb}`);
-
-        console.log(`Action processed: Activity ${data.activityId} was ${actionVerb}`);
-      } catch (error) {
-        console.error('Single action failed:', error);
-        await send(`❌ Failed to ${data.action} activity #${data.activityId}. Please try again.`);
-      }
-      return;
-    }
-  }
-
-  // Track conversation for polling updates
-  conversationTracker.addConversation(activity.conversation.id, activity.from.id);
-
-  // Register the send function for broadcasting (wrapped to match the expected signature)
-  const wrappedSend = async (message: string | MessageActivity): Promise<void> => {
-    await send(message);
-  };
-  messageBroadcaster.registerConversationSender(activity.conversation.id, activity.from.id, wrappedSend);
-
-  const text = activity.text?.toLowerCase();
-
-  // Check for special polling commands first
-  if (text === '/health' || text === '/status') {
-    const health = healthCheckService.getHealthStatus();
-    const senderStats = messageBroadcaster.getSenderStats();
-    const message = `**System Health Status: ${health.status.toUpperCase()}**
+// Handle incoming messages - v1.7.4 style
+app.message('/health', async (context: TurnContext, state: any) => {
+  const health = healthCheckService.getHealthStatus();
+  const senderStats = messageBroadcaster.getSenderStats();
+  const message = `**System Health Status: ${health.status.toUpperCase()}**
 
 **Polling Service:**
 - Running: ${health.services.polling.isRunning ? '✅' : '❌'}
@@ -173,129 +99,155 @@ app.on('message', async ({ send, stream, activity }) => {
 - Uptime: ${Math.floor(health.uptime)} seconds
 - Timestamp: ${health.timestamp}`;
 
-    await send(message);
-    return;
-  }
-
-  if (text === '/polling start') {
-    pollingService.start();
-    await send('✅ Polling service started');
-    return;
-  }
-
-  if (text === '/polling stop') {
-    pollingService.stop();
-    await send('🛑 Polling service stopped');
-    return;
-  }
-
-  if (text === '/polling test') {
-    await messageBroadcaster.sendTestMessage();
-    await send('🧪 Test message sent to all active conversations');
-    return;
-  }
-
-  // Regular message handling
-  //Get conversation history
-  const conversationKey = `${activity.conversation.id}/${activity.from.id}`;
-  const messages = storage.get(conversationKey) || [];
-
-  try {
-    const prompt = new ChatPrompt({
-      messages,
-      instructions,
-      model: new OpenAIChatModel({
-        model: config.openAIModelName,
-        apiKey: config.openAIKey
-      })
-    })
-
-    if (activity.conversation.isGroup) {
-      // If the conversation is a group chat, we need to send the final response
-      // back to the group chat
-      const response = await prompt.send(activity.text);
-      const responseActivity = new MessageActivity(response.content).addAiGenerated().addFeedback();
-      await send(responseActivity);
-    } else {
-        await prompt.send(activity.text, {
-          onChunk: (chunk) => {
-            stream.emit(chunk);
-          },
-        });
-      // We wrap the final response with an AI Generated indicator
-      stream.emit(new MessageActivity().addAiGenerated().addFeedback());
-    }
-    storage.set(conversationKey, messages);
-  } catch (error) {
-    console.error(error);
-    await send("The agent encountered an error or bug.");
-    await send("To continue to run this agent, please fix the agent source code.");
-  }
+  await context.sendActivity(MessageFactory.text(message));
 });
 
-app.on('message.submit.feedback', async ({ activity }) => {
-  //add custom feedback process logic here
-  console.log("Your feedback is " + JSON.stringify(activity.value));
-})
+app.message('/status', async (context: TurnContext, state: any) => {
+  // Same as /health
+  const health = healthCheckService.getHealthStatus();
+  const senderStats = messageBroadcaster.getSenderStats();
+  const message = `**System Health Status: ${health.status.toUpperCase()}**
 
-// Handle action submit events (approve/reject buttons)
-app.on('message.submit', async ({ activity, send }) => {
-  console.log('Message submit received:', JSON.stringify(activity.value));
-  const data: any = activity.value;
+**Polling Service:**
+- Running: ${health.services.polling.isRunning ? '✅' : '❌'}
+- Retry Count: ${health.services.polling.retryCount}
+- Last Response: ${health.services.polling.lastResponse ? '✅' : '❌'}
 
-  // Check if this is a bulk approve/reject action
-  if (data && data.action && data.activityIds && Array.isArray(data.activityIds)) {
-    console.log(`Processing bulk ${data.action} action for ${data.activityIds.length} activities: [${data.activityIds.join(', ')}]`);
+**Conversations:**
+- Total: ${health.services.conversations.total}
+- Active: ${health.services.conversations.active}
+- Inactive: ${health.services.conversations.inactive}
 
-    try {
-      // Process the bulk action through the ActionHandler
-      await pollingService.actionHandler.processBulkAction(data.action, data.activityIds);
+**Message Broadcasting:**
+- Registered Senders: ${senderStats.totalSenders}
+- Active Senders: ${senderStats.activeSenders}
 
-      // Trigger immediate poll to refresh data
-      pollingService.triggerImmediatePoll();
+**System:**
+- Uptime: ${Math.floor(health.uptime)} seconds
+- Timestamp: ${health.timestamp}`;
 
-      // Send confirmation message
-      const baseAction = data.action.replace('bulk_', '');
-      const actionVerb = baseAction === 'approve' ? 'approved' : 'rejected';
-      const emoji = baseAction === 'approve' ? '✅' : '❌';
-      await send(`${emoji} Bulk action completed: ${data.activityIds.length} activities ${actionVerb}`);
+  await context.sendActivity(MessageFactory.text(message));
+});
 
-      // Log action details
-      console.log(`Bulk action processed: ${data.activityIds.length} activities were ${actionVerb}`);
-    } catch (error) {
-      console.error('Bulk action failed:', error);
-      await send('❌ Bulk action failed. Please try again.');
-    }
-    return;
-  }
+app.message('/polling start', async (context: TurnContext, state: any) => {
+  pollingService.start();
+  await context.sendActivity(MessageFactory.text('✅ Polling service started'));
+});
 
-  // Check if this is a single approve/reject action
-  if (data && data.action && data.activityId) {
-    console.log(`Processing ${data.action} action for activity ${data.activityId}`);
+app.message('/polling stop', async (context: TurnContext, state: any) => {
+  pollingService.stop();
+  await context.sendActivity(MessageFactory.text('🛑 Polling service stopped'));
+});
+
+app.message('/polling test', async (context: TurnContext, state: any) => {
+  await messageBroadcaster.sendTestMessage();
+  await context.sendActivity(MessageFactory.text('🧪 Test message sent to all active conversations'));
+});
+
+// Handle adaptive card actions
+app.adaptiveCards.actionSubmit('approve', async (context: TurnContext, state: any, data: any) => {
+  if (data.activityId) {
+    console.log(`Processing approve action for activity ${data.activityId}`);
 
     try {
       // Process the action through the ActionHandler
-      await pollingService.actionHandler.processAction(data.action, data.activityId);
+      await pollingService.actionHandler.processAction('approve', data.activityId);
 
       // Trigger immediate poll to refresh data
       pollingService.triggerImmediatePoll();
 
       // Send confirmation message
-      const actionVerb = data.action === 'approve' ? 'approved' : 'rejected';
-      const emoji = data.action === 'approve' ? '✅' : '❌';
-      await send(`${emoji} Activity #${data.activityId} has been ${actionVerb}`);
+      await context.sendActivity(MessageFactory.text(`✅ Activity #${data.activityId} has been approved`));
 
-      // Log action details
-      console.log(`Action processed: Activity ${data.activityId} was ${actionVerb}`);
+      console.log(`Action processed: Activity ${data.activityId} was approved`);
     } catch (error) {
       console.error('Single action failed:', error);
-      await send(`❌ Failed to ${data.action} activity #${data.activityId}. Please try again.`);
+      await context.sendActivity(MessageFactory.text(`❌ Failed to approve activity #${data.activityId}. Please try again.`));
     }
-    return;
   }
+});
 
-  console.log('Message submit received but not an approve/reject action:', data);
-})
+app.adaptiveCards.actionSubmit('reject', async (context: TurnContext, state: any, data: any) => {
+  if (data.activityId) {
+    console.log(`Processing reject action for activity ${data.activityId}`);
+
+    try {
+      // Process the action through the ActionHandler
+      await pollingService.actionHandler.processAction('reject', data.activityId);
+
+      // Trigger immediate poll to refresh data
+      pollingService.triggerImmediatePoll();
+
+      // Send confirmation message
+      await context.sendActivity(MessageFactory.text(`❌ Activity #${data.activityId} has been rejected`));
+
+      console.log(`Action processed: Activity ${data.activityId} was rejected`);
+    } catch (error) {
+      console.error('Single action failed:', error);
+      await context.sendActivity(MessageFactory.text(`❌ Failed to reject activity #${data.activityId}. Please try again.`));
+    }
+  }
+});
+
+app.adaptiveCards.actionSubmit('bulk_approve', async (context: TurnContext, state: any, data: any) => {
+  if (data.activityIds && Array.isArray(data.activityIds)) {
+    console.log(`Processing bulk approve action for ${data.activityIds.length} activities: [${data.activityIds.join(', ')}]`);
+
+    try {
+      // Process the bulk action through the ActionHandler
+      await pollingService.actionHandler.processBulkAction('bulk_approve', data.activityIds);
+
+      // Trigger immediate poll to refresh data
+      pollingService.triggerImmediatePoll();
+
+      // Send confirmation message
+      await context.sendActivity(MessageFactory.text(`✅ Bulk action completed: ${data.activityIds.length} activities approved`));
+
+      console.log(`Bulk action processed: ${data.activityIds.length} activities were approved`);
+    } catch (error) {
+      console.error('Bulk action failed:', error);
+      await context.sendActivity(MessageFactory.text('❌ Bulk action failed. Please try again.'));
+    }
+  }
+});
+
+app.adaptiveCards.actionSubmit('bulk_reject', async (context: TurnContext, state: any, data: any) => {
+  if (data.activityIds && Array.isArray(data.activityIds)) {
+    console.log(`Processing bulk reject action for ${data.activityIds.length} activities: [${data.activityIds.join(', ')}]`);
+
+    try {
+      // Process the bulk action through the ActionHandler
+      await pollingService.actionHandler.processBulkAction('bulk_reject', data.activityIds);
+
+      // Trigger immediate poll to refresh data
+      pollingService.triggerImmediatePoll();
+
+      // Send confirmation message
+      await context.sendActivity(MessageFactory.text(`❌ Bulk action completed: ${data.activityIds.length} activities rejected`));
+
+      console.log(`Bulk action processed: ${data.activityIds.length} activities were rejected`);
+    } catch (error) {
+      console.error('Bulk action failed:', error);
+      await context.sendActivity(MessageFactory.text('❌ Bulk action failed. Please try again.'));
+    }
+  }
+});
+
+// Handle regular messages with AI
+app.message('*', async (context: TurnContext, state: any) => {
+  // Conversation tracking and sender registration now happens in index.ts
+  // at the adapter level to ensure ALL messages are registered, not just wildcard matches
+
+  // Let the AI planner handle the response
+  await app.ai.run(context, state);
+});
+
+// Add feedback handler
+app.ai.action('feedback', async (context: TurnContext, state: any, parameters: any) => {
+  console.log("Your feedback is " + JSON.stringify(parameters));
+  await context.sendActivity(MessageFactory.text("Thank you for your feedback!"));
+  return "action_complete";
+});
 
 // Graceful shutdown handling
 process.on('SIGINT', async () => {

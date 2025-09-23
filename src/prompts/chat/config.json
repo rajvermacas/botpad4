@@ -1,0 +1,18 @@
+{
+  "schema": 1.1,
+  "description": "Basic AI Chatbot",
+  "type": "completion",
+  "completion": {
+    "model": "gpt-4",
+    "completion_type": "chat",
+    "include_history": true,
+    "include_input": true,
+    "max_input_tokens": 2800,
+    "max_tokens": 1000,
+    "temperature": 0.7,
+    "top_p": 1,
+    "presence_penalty": 0,
+    "frequency_penalty": 0,
+    "stop_sequences": []
+  }
+}
