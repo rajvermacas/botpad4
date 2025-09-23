@@ -1,7 +1,8 @@
 import { App } from "@microsoft/teams.apps";
 import { MessageActivity } from '@microsoft/teams.api';
 import { ConversationTracker } from './ConversationTracker';
-import { PollingResponse } from '../types/api';
+import { PollingResponse, Activity } from '../types/api';
+import { formatActivities } from '../utils/messageFormatter';
 
 /**
  * Interface for send function stored per conversation
@@ -108,7 +109,7 @@ export class MessageBroadcaster {
   /**
    * Send message to a specific sender
    */
-  private async sendMessageToSender(sender: ConversationSender, message: string): Promise<void> {
+  private async sendMessageToSender(sender: ConversationSender, message: string | MessageActivity): Promise<void> {
     try {
       // Update last used timestamp
       sender.lastUsed = new Date();
@@ -130,23 +131,17 @@ export class MessageBroadcaster {
   /**
    * Format polling response into a user-friendly message
    */
-  private formatPollingMessage(pollingResponse: PollingResponse): string {
+  private formatPollingMessage(pollingResponse: PollingResponse): string | MessageActivity {
     if (!pollingResponse.success || !pollingResponse.data) {
       return this.formatErrorMessage(pollingResponse);
     }
 
-    const { data, timestamp } = pollingResponse;
-    const timeStr = timestamp.toLocaleTimeString();
+    const { data } = pollingResponse;
 
-    return `🔔 **API Update** (${timeStr})
+    console.log(`MessageBroadcaster: Formatting ${data.length} activities for display`);
 
-**Todo Item:**
-- **ID:** ${data.id}
-- **Title:** ${data.title}
-- **User ID:** ${data.userId}
-- **Status:** ${data.completed ? '✅ Completed' : '⏳ Pending'}
-
-_Auto-generated from polling service_`;
+    // Use table formatting for activity arrays
+    return formatActivities(data, true);
   }
 
   /**
@@ -168,12 +163,20 @@ _Will retry on next interval_`;
    */
   public async sendTestMessage(): Promise<void> {
     const testResponse: PollingResponse = {
-      data: {
-        id: 999,
-        title: 'Test Message from Polling Service',
-        userId: 1,
-        completed: false
-      },
+      data: [
+        {
+          id: 999,
+          title: 'Test Activity from Polling Service',
+          dueDate: new Date().toISOString(),
+          completed: false
+        },
+        {
+          id: 1000,
+          title: 'Another Test Activity',
+          dueDate: new Date(Date.now() + 86400000).toISOString(), // Tomorrow
+          completed: true
+        }
+      ],
       timestamp: new Date(),
       success: true
     };

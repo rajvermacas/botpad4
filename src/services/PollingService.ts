@@ -1,4 +1,4 @@
-import { TodoItem, PollingResponse } from '../types/api';
+import { Activity, PollingResponse } from '../types/api';
 import { EventEmitter } from 'events';
 
 /**
@@ -8,13 +8,13 @@ export class PollingService extends EventEmitter {
   private readonly apiUrl: string;
   private readonly intervalMs: number;
   private intervalId: NodeJS.Timeout | null = null;
-  private lastResponse: TodoItem | null = null;
+  private lastResponse: Activity[] | null = null;
   private isRunning: boolean = false;
   private retryCount: number = 0;
   private readonly maxRetries: number = 3;
 
   constructor(
-    apiUrl: string = 'https://jsonplaceholder.typicode.com/todos/1',
+    apiUrl: string = 'https://fakerestapi.azurewebsites.net/api/v1/Activities',
     intervalMs: number = 3000
   ) {
     super();
@@ -67,7 +67,7 @@ export class PollingService extends EventEmitter {
   /**
    * Get the current running status
    */
-  public getStatus(): { isRunning: boolean; lastResponse: TodoItem | null; retryCount: number } {
+  public getStatus(): { isRunning: boolean; lastResponse: Activity[] | null; retryCount: number } {
     return {
       isRunning: this.isRunning,
       lastResponse: this.lastResponse,
@@ -85,7 +85,7 @@ export class PollingService extends EventEmitter {
       const response = await fetch(this.apiUrl, {
         method: 'GET',
         headers: {
-          'Content-Type': 'application/json',
+          'accept': 'application/json; v=1.0',
           'User-Agent': 'Teams-Bot-Polling-Service/1.0'
         }
       });
@@ -94,21 +94,24 @@ export class PollingService extends EventEmitter {
         throw new Error(`HTTP error! status: ${response.status}`);
       }
 
-      const data: TodoItem = await response.json();
-      console.log('PollingService: Successfully fetched data:', JSON.stringify(data));
+      const data = await response.json();
+      console.log('PollingService: Successfully fetched raw data:', JSON.stringify(data));
+
+      const validatedData = this.normalizeResponse(data);
+      console.log(`PollingService: Validated ${validatedData.length} activities`);
 
       // Reset retry count on successful poll
       this.retryCount = 0;
 
       // Check if data has changed
-      const hasChanged = this.hasDataChanged(data);
+      const hasChanged = this.hasDataChanged(validatedData);
 
       // Update last response
-      this.lastResponse = data;
+      this.lastResponse = validatedData;
 
       // Create polling response object
       const pollingResponse: PollingResponse = {
-        data,
+        data: validatedData,
         timestamp: new Date(),
         success: true
       };
@@ -126,7 +129,7 @@ export class PollingService extends EventEmitter {
       console.error(`PollingService: Poll failed (attempt ${this.retryCount}/${this.maxRetries}):`, error);
 
       const pollingResponse: PollingResponse = {
-        data: this.lastResponse || {} as TodoItem,
+        data: this.lastResponse || [],
         timestamp: new Date(),
         success: false,
         error: error instanceof Error ? error.message : 'Unknown error'
@@ -143,19 +146,142 @@ export class PollingService extends EventEmitter {
   }
 
   /**
+   * Normalize different API response shapes into Activity[]
+   */
+  private normalizeResponse(data: unknown): Activity[] {
+    const asArray = Array.isArray(data) ? data : [data];
+
+    const activities = asArray.map(item => {
+      const activity = this.transformToActivity(item);
+      if (!activity) {
+        throw new Error('API returned data with missing required fields');
+      }
+      return activity;
+    });
+
+    if (activities.length === 0) {
+      throw new Error('API returned data that could not be converted to activities');
+    }
+
+    return activities;
+  }
+
+  /**
+   * Convert a single item into an Activity shape if possible
+   */
+  private transformToActivity(item: unknown): Activity | null {
+    if (!this.isRecord(item)) {
+      return null;
+    }
+
+    const rawId = item.id;
+    const rawTitle = item.title;
+
+    if (rawId === undefined || rawTitle === undefined) {
+      return null;
+    }
+
+    const id = typeof rawId === 'number' ? rawId : Number(rawId);
+    if (!Number.isFinite(id)) {
+      return null;
+    }
+
+    const title = String(rawTitle).trim();
+    if (title.length === 0) {
+      return null;
+    }
+
+    let completed: boolean;
+    if (typeof item.completed === 'boolean') {
+      completed = item.completed;
+    } else if (typeof item.completed === 'string') {
+      completed = item.completed.toLowerCase() === 'true';
+    } else {
+      completed = false;
+    }
+
+    const dueDate = this.resolveDueDate(item);
+
+    return {
+      id,
+      title,
+      completed,
+      dueDate
+    };
+  }
+
+  /**
+   * Determine a usable due date string for an activity
+   */
+  private resolveDueDate(item: Record<string, unknown>): string {
+    const candidates = ['dueDate', 'due', 'deadline'];
+
+    for (const key of candidates) {
+      const value = item[key];
+      if (typeof value === 'string' && value.trim().length > 0) {
+        const parsed = new Date(value);
+        return Number.isNaN(parsed.getTime()) ? value : parsed.toISOString();
+      }
+
+      if (typeof value === 'number' && Number.isFinite(value)) {
+        return new Date(value).toISOString();
+      }
+    }
+
+    return '1970-01-01T00:00:00.000Z';
+  }
+
+  /**
+   * Type guard for generic object records
+   */
+  private isRecord(value: unknown): value is Record<string, unknown> {
+    return typeof value === 'object' && value !== null;
+  }
+
+  /**
    * Check if the fetched data has changed from the last response
    */
-  private hasDataChanged(newData: TodoItem): boolean {
+  private hasDataChanged(newData: Activity[]): boolean {
     if (!this.lastResponse) {
       return true; // First time data fetch
     }
 
-    return (
-      this.lastResponse.id !== newData.id ||
-      this.lastResponse.title !== newData.title ||
-      this.lastResponse.completed !== newData.completed ||
-      this.lastResponse.userId !== newData.userId
-    );
+    // Validate that both responses are arrays
+    if (!Array.isArray(this.lastResponse)) {
+      console.warn('PollingService: lastResponse is not an array, treating as changed');
+      return true;
+    }
+
+    if (!Array.isArray(newData)) {
+      console.warn('PollingService: newData is not an array, treating as changed');
+      return true;
+    }
+
+    // Check if array lengths differ
+    if (this.lastResponse.length !== newData.length) {
+      return true;
+    }
+
+    // Sort both arrays by ID for consistent comparison
+    const sortedOld = [...this.lastResponse].sort((a, b) => a.id - b.id);
+    const sortedNew = [...newData].sort((a, b) => a.id - b.id);
+
+    // Compare each activity in the sorted arrays
+    for (let i = 0; i < sortedOld.length; i++) {
+      const oldActivity = sortedOld[i];
+      const newActivity = sortedNew[i];
+
+      if (
+        oldActivity.id !== newActivity.id ||
+        oldActivity.title !== newActivity.title ||
+        oldActivity.completed !== newActivity.completed ||
+        oldActivity.dueDate !== newActivity.dueDate
+      ) {
+        return true;
+      }
+    }
+
+    return false; // No changes detected
   }
 
   /**

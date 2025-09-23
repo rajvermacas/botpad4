@@ -9,8 +9,15 @@ export interface TodoItem {
   completed: boolean;
 }
 
+export interface Activity {
+  id: number;
+  title: string;
+  dueDate: string;
+  completed: boolean;
+}
+
 export interface PollingResponse {
-  data: TodoItem;
+  data: Activity[];
   timestamp: Date;
   success: boolean;
   error?: string;

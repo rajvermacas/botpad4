@@ -1,7 +1,7 @@
 #!/usr/bin/env ts-node
 
-import { PollingService } from '../src/services/PollingService';
-import { ConversationTracker } from '../src/services/ConversationTracker';
+import { PollingService } from '../lib/services/PollingService';
+import { ConversationTracker } from '../lib/services/ConversationTracker';
 
 /**
  * Test script for polling service functionality
@@ -9,8 +9,8 @@ import { ConversationTracker } from '../src/services/ConversationTracker';
 
 console.log('🔄 Starting Polling Service Test...\n');
 
-// Create test instances
-const pollingService = new PollingService('https://jsonplaceholder.typicode.com/todos/1', 3000);
+// Create test instances with new Activities API
+const pollingService = new PollingService('https://fakerestapi.azurewebsites.net/api/v1/Activities', 3000);
 const conversationTracker = new ConversationTracker();
 
 // Add some test conversations
@@ -24,8 +24,12 @@ pollingService.on('data', (pollingResponse) => {
   console.log('✅ Data received:', {
     success: pollingResponse.success,
     timestamp: pollingResponse.timestamp,
-    title: pollingResponse.data.title,
-    completed: pollingResponse.data.completed
+    activitiesCount: pollingResponse.data.length,
+    firstActivity: pollingResponse.data[0] ? {
+      id: pollingResponse.data[0].id,
+      title: pollingResponse.data[0].title,
+      completed: pollingResponse.data[0].completed
+    } : null
   });
 });
 

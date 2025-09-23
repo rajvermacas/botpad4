@@ -1,5 +1,5 @@
 import { PollingService } from '../src/services/PollingService';
-import { TodoItem } from '../src/types/api';
+import { TodoItem, Activity } from '../src/types/api';
 
 // Mock fetch globally
 global.fetch = jest.fn();
@@ -90,9 +90,16 @@ describe('PollingService', () => {
         json: () => Promise.resolve(mockResponse)
       });
 
+      const expectedActivity: Activity = {
+        id: mockResponse.id,
+        title: mockResponse.title,
+        completed: mockResponse.completed,
+        dueDate: '1970-01-01T00:00:00.000Z'
+      };
+
       pollingService.on('data', (pollingResponse) => {
         expect(pollingResponse.success).toBe(true);
-        expect(pollingResponse.data).toEqual(mockResponse);
+        expect(pollingResponse.data).toEqual([expectedActivity]);
         done();
       });
 
@@ -141,6 +148,7 @@ describe('PollingService', () => {
         dataChangedCount++;
         if (dataChangedCount === 2) {
           // Both first data and changed data should trigger dataChanged
+          pollingService.stop();
           done();
         }
       });

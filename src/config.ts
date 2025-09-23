@@ -7,7 +7,7 @@ const config = {
   openAIModelName: "gpt-4.1",
   // Polling configuration
   polling: {
-    apiUrl: process.env.POLLING_API_URL || 'https://jsonplaceholder.typicode.com/todos/1',
+    apiUrl: process.env.POLLING_API_URL || 'https://fakerestapi.azurewebsites.net/api/v1/Activities',
     intervalMs: parseInt(process.env.POLLING_INTERVAL_MS || '3000'),
     enabled: process.env.POLLING_ENABLED !== 'false'
   }
