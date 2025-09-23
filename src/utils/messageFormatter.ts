@@ -10,46 +10,46 @@ export function formatActivitiesAsTable(activities: Activity[]): MessageActivity
   // Limit the number of activities to prevent message overflow
   const maxActivities = 10;
   const displayActivities = activities.slice(0, maxActivities);
-  const hasMore = activities.length > maxActivities;
+  const remainingActivities = activities.slice(maxActivities);
+  const hasMore = remainingActivities.length > 0;
 
   // Create table rows
-  const tableRows = [
-    // Header row
-    {
-      type: 'TableRow',
-      cells: [
-        { type: 'TableCell', items: [{ type: 'TextBlock', text: '**ID**', weight: 'Bolder' }] },
-        { type: 'TableCell', items: [{ type: 'TextBlock', text: '**Title**', weight: 'Bolder' }] },
-        { type: 'TableCell', items: [{ type: 'TextBlock', text: '**Due Date**', weight: 'Bolder' }] },
-        { type: 'TableCell', items: [{ type: 'TextBlock', text: '**Status**', weight: 'Bolder' }] }
-      ]
-    },
-    // Data rows
-    ...displayActivities.map(activity => ({
-      type: 'TableRow',
-      cells: [
-        {
-          type: 'TableCell',
-          items: [{ type: 'TextBlock', text: activity.id.toString() }]
-        },
-        {
-          type: 'TableCell',
-          items: [{ type: 'TextBlock', text: activity.title, wrap: true }]
-        },
-        {
-          type: 'TableCell',
-          items: [{ type: 'TextBlock', text: formatDueDate(activity.dueDate), wrap: true }]
-        },
-        {
-          type: 'TableCell',
-          items: [{ type: 'TextBlock', text: activity.completed ? '✅ Complete' : '⏳ Pending', wrap: true }]
-        }
-      ]
-    }))
-  ];
+  const headerRow = {
+    type: 'TableRow',
+    cells: [
+      { type: 'TableCell', items: [{ type: 'TextBlock', text: '**ID**', weight: 'Bolder' }] },
+      { type: 'TableCell', items: [{ type: 'TextBlock', text: '**Title**', weight: 'Bolder' }] },
+      { type: 'TableCell', items: [{ type: 'TextBlock', text: '**Due Date**', weight: 'Bolder' }] },
+      { type: 'TableCell', items: [{ type: 'TextBlock', text: '**Status**', weight: 'Bolder' }] }
+    ]
+  };
+
+  const buildActivityRow = (activity: Activity) => ({
+    type: 'TableRow',
+    cells: [
+      {
+        type: 'TableCell',
+        items: [{ type: 'TextBlock', text: activity.id.toString() }]
+      },
+      {
+        type: 'TableCell',
+        items: [{ type: 'TextBlock', text: activity.title, wrap: true }]
+      },
+      {
+        type: 'TableCell',
+        items: [{ type: 'TextBlock', text: formatDueDate(activity.dueDate), wrap: true }]
+      },
+      {
+        type: 'TableCell',
+        items: [{ type: 'TextBlock', text: activity.completed ? '✅ Complete' : '⏳ Pending', wrap: true }]
+      }
+    ]
+  });
+
+  const tableRows = [headerRow, ...displayActivities.map(buildActivityRow)];
 
   // Create the Adaptive Card
-  const card = {
+  const card: any = {
     type: 'AdaptiveCard',
     version: '1.3',
     body: [
@@ -80,11 +80,32 @@ export function formatActivitiesAsTable(activities: Activity[]): MessageActivity
 
   // Add "more items" message if truncated
   if (hasMore) {
+    const toggleId = 'moreActivities';
+
+    card.actions = [
+      {
+        type: 'Action.ToggleVisibility',
+        title: `View remaining ${remainingActivities.length} activities`,
+        targetElements: [toggleId]
+      }
+    ];
+
     card.body.push({
-      type: 'TextBlock',
-      text: `... and ${activities.length - maxActivities} more activities`,
-      spacing: 'Small',
-      isSubtle: true
+      type: 'Container',
+      id: toggleId,
+      isVisible: false,
+      items: [
+        {
+          type: 'Table',
+          columns: [
+            { width: 1 },
+            { width: 3 },
+            { width: 2 },
+            { width: 2 }
+          ],
+          rows: [headerRow, ...remainingActivities.map(buildActivityRow)]
+        }
+      ]
     });
   }
 
