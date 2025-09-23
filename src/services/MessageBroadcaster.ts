@@ -38,12 +38,14 @@ export class MessageBroadcaster {
     send: (message: string | any) => Promise<void>
   ): void {
     const key = `${conversationId}/${userId}`;
+    const existing = this.conversationSenders.get(key);
+
     const sender: ConversationSender = {
       conversationId,
       userId,
       send,
       lastUsed: new Date(),
-      lastIds: new Set<number>()
+      lastIds: existing?.lastIds ? new Set(existing.lastIds) : new Set<number>()
     };
 
     this.conversationSenders.set(key, sender);
