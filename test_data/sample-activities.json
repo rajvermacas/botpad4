@@ -1,0 +1,52 @@
+{
+  "activities": [
+    {
+      "id": 1,
+      "title": "Review budget proposal",
+      "dueDate": "2025-09-24T10:00:00Z",
+      "completed": false
+    },
+    {
+      "id": 2,
+      "title": "Submit quarterly report",
+      "dueDate": "2025-09-24T14:00:00Z",
+      "completed": true
+    },
+    {
+      "id": 3,
+      "title": "Approve new vendor contract",
+      "dueDate": "2025-09-24T16:00:00Z",
+      "completed": false
+    },
+    {
+      "id": 4,
+      "title": "Review marketing campaign",
+      "dueDate": "2025-09-25T09:00:00Z",
+      "completed": false
+    },
+    {
+      "id": 5,
+      "title": "Sign off on project milestone",
+      "dueDate": "2025-09-25T11:00:00Z",
+      "completed": true
+    },
+    {
+      "id": 6,
+      "title": "Approve expense reports",
+      "dueDate": "2025-09-25T13:00:00Z",
+      "completed": false
+    }
+  ],
+  "expectedPending": [1, 3, 4, 6],
+  "testActions": [
+    {
+      "activityId": 1,
+      "action": "approve"
+    },
+    {
+      "activityId": 3,
+      "action": "reject"
+    }
+  ],
+  "expectedAfterActions": [4, 6]
+}
