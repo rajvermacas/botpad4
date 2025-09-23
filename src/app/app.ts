@@ -92,16 +92,24 @@ app.on('message', async ({ send, stream, activity }) => {
     if (data.action && data.activityIds && Array.isArray(data.activityIds)) {
       console.log(`Processing bulk ${data.action} action for ${data.activityIds.length} activities: [${data.activityIds.join(', ')}]`);
 
-      // Process the bulk action through the ActionHandler
-      await pollingService.actionHandler.processBulkAction(data.action, data.activityIds);
+      try {
+        // Process the bulk action through the ActionHandler
+        await pollingService.actionHandler.processBulkAction(data.action, data.activityIds);
 
-      // Send confirmation message
-      const baseAction = data.action.replace('bulk_', '');
-      const actionVerb = baseAction === 'approve' ? 'approved' : 'rejected';
-      const emoji = baseAction === 'approve' ? '✅' : '❌';
-      await send(`${emoji} Bulk action completed: ${data.activityIds.length} activities ${actionVerb}`);
+        // Trigger immediate poll to refresh data
+        pollingService.triggerImmediatePoll();
 
-      console.log(`Bulk action processed: ${data.activityIds.length} activities were ${actionVerb}`);
+        // Send confirmation message
+        const baseAction = data.action.replace('bulk_', '');
+        const actionVerb = baseAction === 'approve' ? 'approved' : 'rejected';
+        const emoji = baseAction === 'approve' ? '✅' : '❌';
+        await send(`${emoji} Bulk action completed: ${data.activityIds.length} activities ${actionVerb}`);
+
+        console.log(`Bulk action processed: ${data.activityIds.length} activities were ${actionVerb}`);
+      } catch (error) {
+        console.error('Bulk action failed:', error);
+        await send('❌ Bulk action failed. Please try again.');
+      }
       return;
     }
 
@@ -109,15 +117,23 @@ app.on('message', async ({ send, stream, activity }) => {
     if (data.action && data.activityId) {
       console.log(`Processing ${data.action} action for activity ${data.activityId}`);
 
-      // Process the action through the ActionHandler
-      await pollingService.actionHandler.processAction(data.action, data.activityId);
+      try {
+        // Process the action through the ActionHandler
+        await pollingService.actionHandler.processAction(data.action, data.activityId);
 
-      // Send confirmation message
-      const actionVerb = data.action === 'approve' ? 'approved' : 'rejected';
-      const emoji = data.action === 'approve' ? '✅' : '❌';
-      await send(`${emoji} Activity #${data.activityId} has been ${actionVerb}`);
+        // Trigger immediate poll to refresh data
+        pollingService.triggerImmediatePoll();
 
-      console.log(`Action processed: Activity ${data.activityId} was ${actionVerb}`);
+        // Send confirmation message
+        const actionVerb = data.action === 'approve' ? 'approved' : 'rejected';
+        const emoji = data.action === 'approve' ? '✅' : '❌';
+        await send(`${emoji} Activity #${data.activityId} has been ${actionVerb}`);
+
+        console.log(`Action processed: Activity ${data.activityId} was ${actionVerb}`);
+      } catch (error) {
+        console.error('Single action failed:', error);
+        await send(`❌ Failed to ${data.action} activity #${data.activityId}. Please try again.`);
+      }
       return;
     }
   }
@@ -231,20 +247,25 @@ app.on('message.submit', async ({ activity, send }) => {
   if (data && data.action && data.activityIds && Array.isArray(data.activityIds)) {
     console.log(`Processing bulk ${data.action} action for ${data.activityIds.length} activities: [${data.activityIds.join(', ')}]`);
 
-    // Process the bulk action through the ActionHandler
-    await pollingService.actionHandler.processBulkAction(data.action, data.activityIds);
+    try {
+      // Process the bulk action through the ActionHandler
+      await pollingService.actionHandler.processBulkAction(data.action, data.activityIds);
 
-    // Send confirmation message
-    const baseAction = data.action.replace('bulk_', '');
-    const actionVerb = baseAction === 'approve' ? 'approved' : 'rejected';
-    const emoji = baseAction === 'approve' ? '✅' : '❌';
-    await send(`${emoji} Bulk action completed: ${data.activityIds.length} activities ${actionVerb}`);
+      // Trigger immediate poll to refresh data
+      pollingService.triggerImmediatePoll();
 
-    // Log action details
-    console.log(`Bulk action processed: ${data.activityIds.length} activities were ${actionVerb}`);
+      // Send confirmation message
+      const baseAction = data.action.replace('bulk_', '');
+      const actionVerb = baseAction === 'approve' ? 'approved' : 'rejected';
+      const emoji = baseAction === 'approve' ? '✅' : '❌';
+      await send(`${emoji} Bulk action completed: ${data.activityIds.length} activities ${actionVerb}`);
 
-    // Trigger a new poll to refresh the data
-    console.log('Triggering refresh after bulk action...');
+      // Log action details
+      console.log(`Bulk action processed: ${data.activityIds.length} activities were ${actionVerb}`);
+    } catch (error) {
+      console.error('Bulk action failed:', error);
+      await send('❌ Bulk action failed. Please try again.');
+    }
     return;
   }
 
@@ -252,19 +273,24 @@ app.on('message.submit', async ({ activity, send }) => {
   if (data && data.action && data.activityId) {
     console.log(`Processing ${data.action} action for activity ${data.activityId}`);
 
-    // Process the action through the ActionHandler
-    await pollingService.actionHandler.processAction(data.action, data.activityId);
+    try {
+      // Process the action through the ActionHandler
+      await pollingService.actionHandler.processAction(data.action, data.activityId);
 
-    // Send confirmation message
-    const actionVerb = data.action === 'approve' ? 'approved' : 'rejected';
-    const emoji = data.action === 'approve' ? '✅' : '❌';
-    await send(`${emoji} Activity #${data.activityId} has been ${actionVerb}`);
+      // Trigger immediate poll to refresh data
+      pollingService.triggerImmediatePoll();
 
-    // Log action details
-    console.log(`Action processed: Activity ${data.activityId} was ${actionVerb}`);
+      // Send confirmation message
+      const actionVerb = data.action === 'approve' ? 'approved' : 'rejected';
+      const emoji = data.action === 'approve' ? '✅' : '❌';
+      await send(`${emoji} Activity #${data.activityId} has been ${actionVerb}`);
 
-    // Trigger a new poll to refresh the data
-    console.log('Triggering refresh after action...');
+      // Log action details
+      console.log(`Action processed: Activity ${data.activityId} was ${actionVerb}`);
+    } catch (error) {
+      console.error('Single action failed:', error);
+      await send(`❌ Failed to ${data.action} activity #${data.activityId}. Please try again.`);
+    }
     return;
   }
 

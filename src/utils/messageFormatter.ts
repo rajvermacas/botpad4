@@ -2,13 +2,13 @@ import { Activity } from '../types/api';
 import { MessageActivity } from '@microsoft/teams.api';
 
 /**
- * Helper function to split activities into odd and even ID groups
+ * Helper function to split activities by ID threshold (< 10 vs >= 10)
  */
-function splitActivitiesByParity(activities: Activity[]): { oddActivities: Activity[]; evenActivities: Activity[] } {
-  const oddActivities = activities.filter(activity => activity.id % 2 === 1);
-  const evenActivities = activities.filter(activity => activity.id % 2 === 0);
+function splitActivitiesByThreshold(activities: Activity[]): { belowThreshold: Activity[]; aboveThreshold: Activity[] } {
+  const belowThreshold = activities.filter(activity => activity.id < 10);
+  const aboveThreshold = activities.filter(activity => activity.id >= 10);
 
-  return { oddActivities, evenActivities };
+  return { belowThreshold, aboveThreshold };
 }
 
 /**
@@ -29,15 +29,15 @@ function createBulkActionButton(action: 'bulk_approve' | 'bulk_reject', activity
 /**
  * Helper function to create a table section with bulk actions
  */
-function createTableSection(activities: Activity[], tableType: 'odd' | 'even', sectionTitle: string): { body: any[]; actions?: any[] } {
+function createTableSection(activities: Activity[], tableType: 'below' | 'above', sectionTitle: string): { body: any[]; actions?: any[] } {
   const maxActivities = 5; // Reduced per table to keep message manageable
   const displayActivities = activities.slice(0, maxActivities);
   const remainingActivities = activities.slice(maxActivities);
   const hasMore = remainingActivities.length > 0;
 
   const activityIds = activities.map(activity => activity.id);
-  const bulkAction = tableType === 'odd' ? 'bulk_approve' : 'bulk_reject';
-  const bulkTitle = tableType === 'odd' ? '✓ Approve All Odd' : '✗ Reject All Even';
+  const bulkAction = tableType === 'below' ? 'bulk_approve' : 'bulk_reject';
+  const bulkTitle = tableType === 'below' ? '✓ Approve All (ID < 10)' : '✗ Reject All (ID ≥ 10)';
 
   // Create table header row
   const headerRow = {
@@ -135,11 +135,12 @@ function createTableSection(activities: Activity[], tableType: 'odd' | 'even', s
   // Add collapsible section for remaining activities if needed
   if (hasMore) {
     const toggleId = `more${tableType}Activities`;
+    const categoryLabel = tableType === 'below' ? 'activities (ID < 10)' : 'activities (ID ≥ 10)';
 
     actions = [
       {
         type: 'Action.ToggleVisibility',
-        title: `View remaining ${remainingActivities.length} ${tableType} activities`,
+        title: `View remaining ${remainingActivities.length} ${categoryLabel}`,
         targetElements: [toggleId]
       }
     ];
@@ -172,9 +173,9 @@ function createTableSection(activities: Activity[], tableType: 'odd' | 'even', s
 export function formatActivitiesAsTable(activities: Activity[]): MessageActivity {
   console.log(`MessageFormatter: Formatting ${activities.length} activities as table`);
 
-  // Split activities by ID parity
-  const { oddActivities, evenActivities } = splitActivitiesByParity(activities);
-  console.log(`MessageFormatter: Split into ${oddActivities.length} odd and ${evenActivities.length} even activities`);
+  // Split activities by ID threshold
+  const { belowThreshold, aboveThreshold } = splitActivitiesByThreshold(activities);
+  console.log(`MessageFormatter: Split into ${belowThreshold.length} activities (ID < 10) and ${aboveThreshold.length} activities (ID ≥ 10)`);
 
   // Create the Adaptive Card
   const card: any = {
@@ -189,25 +190,25 @@ export function formatActivitiesAsTable(activities: Activity[]): MessageActivity
       },
       {
         type: 'TextBlock',
-        text: `Total: ${activities.length} activities (${oddActivities.length} odd, ${evenActivities.length} even)`,
+        text: `Total: ${activities.length} activities (${belowThreshold.length} with ID < 10, ${aboveThreshold.length} with ID ≥ 10)`,
         spacing: 'Small',
         isSubtle: true
       }
     ]
   };
 
-  // Add odd activities table if any exist
-  if (oddActivities.length > 0) {
-    const oddTableData = createTableSection(oddActivities, 'odd', 'Odd ID Activities');
-    card.body.push(...oddTableData.body);
-    if (oddTableData.actions) {
+  // Add below threshold activities table if any exist
+  if (belowThreshold.length > 0) {
+    const belowTableData = createTableSection(belowThreshold, 'below', 'Activities (ID < 10)');
+    card.body.push(...belowTableData.body);
+    if (belowTableData.actions) {
       card.actions = card.actions || [];
-      card.actions.push(...oddTableData.actions);
+      card.actions.push(...belowTableData.actions);
     }
   }
 
   // Add separator between tables
-  if (oddActivities.length > 0 && evenActivities.length > 0) {
+  if (belowThreshold.length > 0 && aboveThreshold.length > 0) {
     card.body.push({
       type: 'TextBlock',
       text: '---',
@@ -217,13 +218,13 @@ export function formatActivitiesAsTable(activities: Activity[]): MessageActivity
     });
   }
 
-  // Add even activities table if any exist
-  if (evenActivities.length > 0) {
-    const evenTableData = createTableSection(evenActivities, 'even', 'Even ID Activities');
-    card.body.push(...evenTableData.body);
-    if (evenTableData.actions) {
+  // Add above threshold activities table if any exist
+  if (aboveThreshold.length > 0) {
+    const aboveTableData = createTableSection(aboveThreshold, 'above', 'Activities (ID ≥ 10)');
+    card.body.push(...aboveTableData.body);
+    if (aboveTableData.actions) {
       card.actions = card.actions || [];
-      card.actions.push(...evenTableData.actions);
+      card.actions.push(...aboveTableData.actions);
     }
   }
 

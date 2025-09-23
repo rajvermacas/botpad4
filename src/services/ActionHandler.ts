@@ -14,6 +14,44 @@ export class ActionHandler extends EventEmitter {
   }
 
   /**
+   * Update activity status on the server via API
+   */
+  private async updateActivityOnServer(activityId: number, action: string): Promise<void> {
+    const url = `https://fakerestapi.azurewebsites.net/api/v1/Activities/${activityId}`;
+    const status = action === 'approve' ? 'approved' : 'rejected';
+
+    const payload = {
+      id: activityId,
+      title: `Activity ${activityId}`,
+      dueDate: new Date().toISOString(),
+      completed: true,
+      status: status
+    };
+
+    console.log(`ActionHandler: Updating activity ${activityId} on server with status: ${status}`);
+
+    try {
+      const response = await fetch(url, {
+        method: 'PUT',
+        headers: {
+          'accept': 'text/plain; v=1.0',
+          'Content-Type': 'application/json; v=1.0'
+        },
+        body: JSON.stringify(payload)
+      });
+
+      if (!response.ok) {
+        throw new Error(`HTTP error! status: ${response.status}`);
+      }
+
+      console.log(`ActionHandler: Successfully updated activity ${activityId} on server`);
+    } catch (error) {
+      console.error(`ActionHandler: Failed to update activity ${activityId} on server:`, error);
+      throw error; // Re-throw to handle in calling method
+    }
+  }
+
+  /**
    * Process an action (approve/reject) for an activity
    */
   public async processAction(action: string, activityId: number): Promise<void> {
@@ -25,21 +63,29 @@ export class ActionHandler extends EventEmitter {
       return;
     }
 
-    // Mark as processed
-    this.processedActivities.add(activityId);
+    try {
+      // First, update the activity on the server
+      await this.updateActivityOnServer(activityId, action);
 
-    // Log the action
-    const logEntry = { activityId, action, timestamp: new Date() };
-    this.actionLog.push(logEntry);
+      // Mark as processed locally only after successful server update
+      this.processedActivities.add(activityId);
 
-    console.log(`ActionHandler: ${action === 'approve' ? 'Approved' : 'Rejected'} activity ${activityId}`);
+      // Log the action
+      const logEntry = { activityId, action, timestamp: new Date() };
+      this.actionLog.push(logEntry);
 
-    // Emit event for listeners
-    this.emit('activityProcessed', {
-      activityId,
-      action,
-      timestamp: new Date()
-    });
+      console.log(`ActionHandler: ${action === 'approve' ? 'Approved' : 'Rejected'} activity ${activityId}`);
+
+      // Emit event for listeners
+      this.emit('activityProcessed', {
+        activityId,
+        action,
+        timestamp: new Date()
+      });
+    } catch (error) {
+      console.error(`ActionHandler: Failed to process ${action} for activity ${activityId}:`, error);
+      throw error; // Re-throw to let the caller handle the error
+    }
   }
 
   /**
@@ -52,6 +98,7 @@ export class ActionHandler extends EventEmitter {
     const baseAction = action.replace('bulk_', '');
     let processedCount = 0;
     let skippedCount = 0;
+    let failedCount = 0;
 
     for (const activityId of activityIds) {
       // Check if already processed
@@ -61,17 +108,27 @@ export class ActionHandler extends EventEmitter {
         continue;
       }
 
-      // Mark as processed
-      this.processedActivities.add(activityId);
+      try {
+        // First, update the activity on the server
+        await this.updateActivityOnServer(activityId, baseAction);
 
-      // Log the action
-      const logEntry = { activityId, action: baseAction, timestamp: new Date() };
-      this.actionLog.push(logEntry);
+        // Mark as processed locally only after successful server update
+        this.processedActivities.add(activityId);
 
-      processedCount++;
+        // Log the action
+        const logEntry = { activityId, action: baseAction, timestamp: new Date() };
+        this.actionLog.push(logEntry);
+
+        processedCount++;
+        console.log(`ActionHandler: Bulk ${baseAction} - successfully processed activity ${activityId}`);
+      } catch (error) {
+        console.error(`ActionHandler: Bulk ${baseAction} - failed to process activity ${activityId}:`, error);
+        failedCount++;
+        // Continue with other activities even if one fails
+      }
     }
 
-    console.log(`ActionHandler: Bulk ${baseAction} completed - ${processedCount} processed, ${skippedCount} skipped`);
+    console.log(`ActionHandler: Bulk ${baseAction} completed - ${processedCount} processed, ${skippedCount} skipped, ${failedCount} failed`);
 
     // Emit bulk event for listeners
     this.emit('bulkActivityProcessed', {
@@ -79,6 +136,7 @@ export class ActionHandler extends EventEmitter {
       action: baseAction,
       processedCount,
       skippedCount,
+      failedCount,
       timestamp: new Date()
     });
   }

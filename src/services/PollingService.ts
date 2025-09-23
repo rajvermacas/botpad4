@@ -17,7 +17,7 @@ export class PollingService extends EventEmitter {
 
   constructor(
     apiUrl: string = 'https://fakerestapi.azurewebsites.net/api/v1/Activities',
-    intervalMs: number = 3000
+    intervalMs: number = 10000
   ) {
     super();
     this.apiUrl = apiUrl;
@@ -76,6 +76,18 @@ export class PollingService extends EventEmitter {
       lastResponse: this.lastResponse,
       retryCount: this.retryCount
     };
+  }
+
+  /**
+   * Trigger an immediate poll operation (used after activity updates)
+   */
+  public triggerImmediatePoll(): void {
+    if (this.isRunning) {
+      console.log('PollingService: Triggering immediate poll after activity update...');
+      this.poll();
+    } else {
+      console.log('PollingService: Cannot trigger immediate poll - service is not running');
+    }
   }
 
   /**

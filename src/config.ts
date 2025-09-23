@@ -8,7 +8,7 @@ const config = {
   // Polling configuration
   polling: {
     apiUrl: process.env.POLLING_API_URL || 'https://fakerestapi.azurewebsites.net/api/v1/Activities',
-    intervalMs: parseInt(process.env.POLLING_INTERVAL_MS || '3000'),
+    intervalMs: parseInt(process.env.POLLING_INTERVAL_MS || '10000'),
     enabled: process.env.POLLING_ENABLED !== 'false'
   }
 };
