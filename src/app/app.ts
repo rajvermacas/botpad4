@@ -88,7 +88,24 @@ app.on('message', async ({ send, stream, activity }) => {
     console.log('Activity with value received:', JSON.stringify(activity.value));
     const data: any = activity.value;
 
-    // Check if this is an approve/reject action
+    // Check if this is a bulk approve/reject action
+    if (data.action && data.activityIds && Array.isArray(data.activityIds)) {
+      console.log(`Processing bulk ${data.action} action for ${data.activityIds.length} activities: [${data.activityIds.join(', ')}]`);
+
+      // Process the bulk action through the ActionHandler
+      await pollingService.actionHandler.processBulkAction(data.action, data.activityIds);
+
+      // Send confirmation message
+      const baseAction = data.action.replace('bulk_', '');
+      const actionVerb = baseAction === 'approve' ? 'approved' : 'rejected';
+      const emoji = baseAction === 'approve' ? '✅' : '❌';
+      await send(`${emoji} Bulk action completed: ${data.activityIds.length} activities ${actionVerb}`);
+
+      console.log(`Bulk action processed: ${data.activityIds.length} activities were ${actionVerb}`);
+      return;
+    }
+
+    // Check if this is a single approve/reject action
     if (data.action && data.activityId) {
       console.log(`Processing ${data.action} action for activity ${data.activityId}`);
 
@@ -210,7 +227,28 @@ app.on('message.submit', async ({ activity, send }) => {
   console.log('Message submit received:', JSON.stringify(activity.value));
   const data: any = activity.value;
 
-  // Check if this is an approve/reject action
+  // Check if this is a bulk approve/reject action
+  if (data && data.action && data.activityIds && Array.isArray(data.activityIds)) {
+    console.log(`Processing bulk ${data.action} action for ${data.activityIds.length} activities: [${data.activityIds.join(', ')}]`);
+
+    // Process the bulk action through the ActionHandler
+    await pollingService.actionHandler.processBulkAction(data.action, data.activityIds);
+
+    // Send confirmation message
+    const baseAction = data.action.replace('bulk_', '');
+    const actionVerb = baseAction === 'approve' ? 'approved' : 'rejected';
+    const emoji = baseAction === 'approve' ? '✅' : '❌';
+    await send(`${emoji} Bulk action completed: ${data.activityIds.length} activities ${actionVerb}`);
+
+    // Log action details
+    console.log(`Bulk action processed: ${data.activityIds.length} activities were ${actionVerb}`);
+
+    // Trigger a new poll to refresh the data
+    console.log('Triggering refresh after bulk action...');
+    return;
+  }
+
+  // Check if this is a single approve/reject action
   if (data && data.action && data.activityId) {
     console.log(`Processing ${data.action} action for activity ${data.activityId}`);
 
@@ -227,9 +265,10 @@ app.on('message.submit', async ({ activity, send }) => {
 
     // Trigger a new poll to refresh the data
     console.log('Triggering refresh after action...');
-  } else {
-    console.log('Message submit received but not an approve/reject action:', data);
+    return;
   }
+
+  console.log('Message submit received but not an approve/reject action:', data);
 })
 
 // Graceful shutdown handling

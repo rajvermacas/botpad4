@@ -43,6 +43,47 @@ export class ActionHandler extends EventEmitter {
   }
 
   /**
+   * Process bulk actions (bulk_approve/bulk_reject) for multiple activities
+   */
+  public async processBulkAction(action: string, activityIds: number[]): Promise<void> {
+    console.log(`ActionHandler: Processing bulk ${action} for ${activityIds.length} activities: [${activityIds.join(', ')}]`);
+
+    // Extract the base action (remove 'bulk_' prefix)
+    const baseAction = action.replace('bulk_', '');
+    let processedCount = 0;
+    let skippedCount = 0;
+
+    for (const activityId of activityIds) {
+      // Check if already processed
+      if (this.processedActivities.has(activityId)) {
+        console.log(`ActionHandler: Activity ${activityId} already processed (skipping)`);
+        skippedCount++;
+        continue;
+      }
+
+      // Mark as processed
+      this.processedActivities.add(activityId);
+
+      // Log the action
+      const logEntry = { activityId, action: baseAction, timestamp: new Date() };
+      this.actionLog.push(logEntry);
+
+      processedCount++;
+    }
+
+    console.log(`ActionHandler: Bulk ${baseAction} completed - ${processedCount} processed, ${skippedCount} skipped`);
+
+    // Emit bulk event for listeners
+    this.emit('bulkActivityProcessed', {
+      activityIds,
+      action: baseAction,
+      processedCount,
+      skippedCount,
+      timestamp: new Date()
+    });
+  }
+
+  /**
    * Check if an activity should be filtered out
    */
   public shouldFilterActivity(activityId: number): boolean {

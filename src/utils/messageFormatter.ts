@@ -2,18 +2,44 @@ import { Activity } from '../types/api';
 import { MessageActivity } from '@microsoft/teams.api';
 
 /**
- * Formats activity data into Microsoft Teams Adaptive Card table format
+ * Helper function to split activities into odd and even ID groups
  */
-export function formatActivitiesAsTable(activities: Activity[]): MessageActivity {
-  console.log(`MessageFormatter: Formatting ${activities.length} activities as table`);
+function splitActivitiesByParity(activities: Activity[]): { oddActivities: Activity[]; evenActivities: Activity[] } {
+  const oddActivities = activities.filter(activity => activity.id % 2 === 1);
+  const evenActivities = activities.filter(activity => activity.id % 2 === 0);
 
-  // Limit the number of activities to prevent message overflow
-  const maxActivities = 10;
+  return { oddActivities, evenActivities };
+}
+
+/**
+ * Helper function to create bulk action button
+ */
+function createBulkActionButton(action: 'bulk_approve' | 'bulk_reject', activityIds: number[], title: string): any {
+  return {
+    type: 'Action.Submit',
+    title,
+    style: action === 'bulk_approve' ? 'positive' : 'destructive',
+    data: {
+      action,
+      activityIds
+    }
+  };
+}
+
+/**
+ * Helper function to create a table section with bulk actions
+ */
+function createTableSection(activities: Activity[], tableType: 'odd' | 'even', sectionTitle: string): { body: any[]; actions?: any[] } {
+  const maxActivities = 5; // Reduced per table to keep message manageable
   const displayActivities = activities.slice(0, maxActivities);
   const remainingActivities = activities.slice(maxActivities);
   const hasMore = remainingActivities.length > 0;
 
-  // Create table rows
+  const activityIds = activities.map(activity => activity.id);
+  const bulkAction = tableType === 'odd' ? 'bulk_approve' : 'bulk_reject';
+  const bulkTitle = tableType === 'odd' ? '✓ Approve All Odd' : '✗ Reject All Even';
+
+  // Create table header row
   const headerRow = {
     type: 'TableRow',
     cells: [
@@ -24,6 +50,7 @@ export function formatActivitiesAsTable(activities: Activity[]): MessageActivity
     ]
   };
 
+  // Function to build individual activity rows
   const buildActivityRow = (activity: Activity) => ({
     type: 'TableRow',
     cells: [
@@ -72,49 +99,52 @@ export function formatActivitiesAsTable(activities: Activity[]): MessageActivity
 
   const tableRows = [headerRow, ...displayActivities.map(buildActivityRow)];
 
-  // Create the Adaptive Card
-  const card: any = {
-    type: 'AdaptiveCard',
-    version: '1.3',
-    body: [
-      {
-        type: 'TextBlock',
-        text: '🔔 **API Activities Update**',
-        size: 'Medium',
-        weight: 'Bolder'
-      },
-      {
-        type: 'TextBlock',
-        text: `Showing ${displayActivities.length} of ${activities.length} activities`,
-        spacing: 'Small',
-        isSubtle: true
-      },
-      {
-        type: 'Table',
-        columns: [
-          { width: 1 },  // ID
-          { width: 3 },  // Title
-          { width: 2 },  // Due Date
-          { width: 2 }   // Actions
-        ],
-        rows: tableRows
-      }
-    ]
-  };
+  // Build section body
+  const sectionBody = [
+    {
+      type: 'TextBlock',
+      text: `**${sectionTitle}**`,
+      size: 'Medium',
+      weight: 'Bolder',
+      spacing: 'Medium'
+    },
+    {
+      type: 'ActionSet',
+      actions: [createBulkActionButton(bulkAction, activityIds, bulkTitle)]
+    },
+    {
+      type: 'TextBlock',
+      text: `Showing ${displayActivities.length} of ${activities.length} ${tableType} activities`,
+      spacing: 'Small',
+      isSubtle: true
+    },
+    {
+      type: 'Table',
+      columns: [
+        { width: 1 },  // ID
+        { width: 3 },  // Title
+        { width: 2 },  // Due Date
+        { width: 2 }   // Actions
+      ],
+      rows: tableRows
+    }
+  ];
 
-  // Add "more items" message if truncated
+  let actions: any[] | undefined;
+
+  // Add collapsible section for remaining activities if needed
   if (hasMore) {
-    const toggleId = 'moreActivities';
+    const toggleId = `more${tableType}Activities`;
 
-    card.actions = [
+    actions = [
       {
         type: 'Action.ToggleVisibility',
-        title: `View remaining ${remainingActivities.length} activities`,
+        title: `View remaining ${remainingActivities.length} ${tableType} activities`,
         targetElements: [toggleId]
       }
     ];
 
-    card.body.push({
+    sectionBody.push({
       type: 'Container',
       id: toggleId,
       isVisible: false,
@@ -130,14 +160,78 @@ export function formatActivitiesAsTable(activities: Activity[]): MessageActivity
           rows: [headerRow, ...remainingActivities.map(buildActivityRow)]
         }
       ]
+    } as any);
+  }
+
+  return { body: sectionBody, actions };
+}
+
+/**
+ * Formats activity data into Microsoft Teams Adaptive Card table format
+ */
+export function formatActivitiesAsTable(activities: Activity[]): MessageActivity {
+  console.log(`MessageFormatter: Formatting ${activities.length} activities as table`);
+
+  // Split activities by ID parity
+  const { oddActivities, evenActivities } = splitActivitiesByParity(activities);
+  console.log(`MessageFormatter: Split into ${oddActivities.length} odd and ${evenActivities.length} even activities`);
+
+  // Create the Adaptive Card
+  const card: any = {
+    type: 'AdaptiveCard',
+    version: '1.3',
+    body: [
+      {
+        type: 'TextBlock',
+        text: '🔔 **API Activities Update**',
+        size: 'Medium',
+        weight: 'Bolder'
+      },
+      {
+        type: 'TextBlock',
+        text: `Total: ${activities.length} activities (${oddActivities.length} odd, ${evenActivities.length} even)`,
+        spacing: 'Small',
+        isSubtle: true
+      }
+    ]
+  };
+
+  // Add odd activities table if any exist
+  if (oddActivities.length > 0) {
+    const oddTableData = createTableSection(oddActivities, 'odd', 'Odd ID Activities');
+    card.body.push(...oddTableData.body);
+    if (oddTableData.actions) {
+      card.actions = card.actions || [];
+      card.actions.push(...oddTableData.actions);
+    }
+  }
+
+  // Add separator between tables
+  if (oddActivities.length > 0 && evenActivities.length > 0) {
+    card.body.push({
+      type: 'TextBlock',
+      text: '---',
+      spacing: 'Medium',
+      horizontalAlignment: 'Center',
+      isSubtle: true
     });
+  }
+
+  // Add even activities table if any exist
+  if (evenActivities.length > 0) {
+    const evenTableData = createTableSection(evenActivities, 'even', 'Even ID Activities');
+    card.body.push(...evenTableData.body);
+    if (evenTableData.actions) {
+      card.actions = card.actions || [];
+      card.actions.push(...evenTableData.actions);
+    }
   }
 
   // Add timestamp
   card.body.push({
     type: 'TextBlock',
     text: `_Updated: ${new Date().toLocaleString()}_`,
-    spacing: 'Small',
+    spacing: 'Medium',
     isSubtle: true
   });
 
