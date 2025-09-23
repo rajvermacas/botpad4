@@ -109,32 +109,11 @@ export class MessageBroadcaster {
   }
 
   /**
-   * Broadcast error message to all active conversations
+   * Log polling errors without pushing messages to conversations
    */
   public async broadcastError(pollingResponse: PollingResponse): Promise<void> {
-    const activeSenders = Array.from(this.conversationSenders.values());
-
-    if (activeSenders.length === 0) {
-      console.log('MessageBroadcaster: No active conversation senders to send error to');
-      return;
-    }
-
-    console.log(`MessageBroadcaster: Broadcasting error to ${activeSenders.length} active conversation senders`);
-
-    const message = this.formatErrorMessage(pollingResponse);
-    const broadcastPromises: Promise<boolean>[] = [];
-
-    for (const sender of activeSenders) {
-      const promise = this.sendMessageToSender(sender, message);
-      broadcastPromises.push(promise);
-    }
-
-    try {
-      await Promise.allSettled(broadcastPromises);
-      console.log('MessageBroadcaster: Error broadcast completed');
-    } catch (error) {
-      console.error('MessageBroadcaster: Error during error broadcast:', error);
-    }
+    const formattedError = this.formatErrorMessage(pollingResponse);
+    console.warn('MessageBroadcaster: Suppressing UI error broadcast:', formattedError);
   }
 
   /**
